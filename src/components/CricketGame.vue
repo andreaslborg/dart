@@ -163,16 +163,16 @@
           >
             <div class="atc-head">
               <span class="b-pname"><span class="dot" aria-hidden="true"></span>{{ p.name }}</span>
-              <span class="atc-next">{{ g.progress[i] >= atcSeq.length ? 'I MÅL' : numLabel(atcSeq[g.progress[i]]) }}</span>
+              <span class="atc-next">{{ atcStatus(g, i).toUpperCase() }}</span>
             </div>
             <div class="atc-track" :aria-label="`${p.name} er nået til ${g.progress[i] >= atcSeq.length ? 'mål' : numLabel(atcSeq[g.progress[i]])}`">
               <span
                 v-for="(n, k) in atcSeq" :key="'tr' + i + k"
-                class="atc-step" :class="{ done: k < g.progress[i], cur: k === g.progress[i] }"
+                class="atc-step" :class="{ done: k < g.progress[i], cur: k === g.progress[i], half: n === 25 && k === g.progress[i] && g.bullHits[i] >= 1 }"
               >{{ n === 25 ? 'B' : n }}</span>
             </div>
           </div>
-          <p class="sh-note">Ram 1 til 20 og til sidst bull{{ g.skip ? ' · double springer 2 frem, triple 3' : '' }}</p>
+          <p class="sh-note">Ram 1 til 20 og slut på bull (2× 25 eller 1 bullseye){{ g.skip ? ' · double springer 2 frem, triple 3' : '' }}</p>
         </div>
 
         <!-- Dart input -->
@@ -253,7 +253,7 @@ import {
   standing, fmtMpr, botTarget, dartToCricket, cricketLevel, isCut,
 } from '@/cricket';
 import {
-  GAME_TITLES, ATC_SEQUENCE, shanghaiNumber, numLabel, currentNumber, freshGameLeg, applyGameDart,
+  GAME_TITLES, ATC_SEQUENCE, atcStatus, shanghaiNumber, numLabel, currentNumber, freshGameLeg, applyGameDart,
   gameWinnerAfterDart, shanghaiRoundWinner, gameStanding, gameBotAim, dartToHit, quickKeys, gameStatRows,
 } from '@/games';
 import {
@@ -382,6 +382,9 @@ export default {
       if (s.game === 'shanghai') {
         const n = shanghaiNumber(s.round);
         return s.round > s.rounds ? `Omkamp · kast på ${numLabel(n)}` : `Runde ${s.round} af ${s.rounds} · kast på ${numLabel(n)}`;
+      }
+      if (s.game === 'atc' && target.value === 25) {
+        return (s.bullHits[s.turn] || 0) >= 1 ? 'Bull: én 25 mere eller bullseye' : 'Bull: 2× 25 eller 1 bullseye';
       }
       if (s.game === 'atc' && target.value) return `Kast på ${numLabel(target.value)}`;
       return '';
@@ -526,7 +529,7 @@ export default {
       const s = g.value;
       return JSON.stringify({
         by: s.turn, marks: s.marks, points: s.points, turn: s.turn, visit: s.visit, prev: s.prev, lastVisits: s.lastVisits, stats: s.stats,
-        round: s.round, progress: s.progress, roundScores: s.roundScores,
+        round: s.round, progress: s.progress, bullHits: s.bullHits, roundScores: s.roundScores,
       });
     };
 
@@ -638,7 +641,7 @@ export default {
       Object.assign(g.value, {
         marks: o.marks, points: o.points, turn: o.turn, visit: o.visit || [], prev: o.prev || null, stats: o.stats,
         lastVisits: o.lastVisits || g.value.players.map(() => []),
-        round: o.round || 1, progress: o.progress || g.value.progress, roundScores: o.roundScores || g.value.roundScores,
+        round: o.round || 1, progress: o.progress || g.value.progress, bullHits: o.bullHits || g.value.bullHits, roundScores: o.roundScores || g.value.roundScores,
       });
     };
 
@@ -770,7 +773,7 @@ export default {
     });
 
     return {
-      g, isCutGame, pageTitle, aimText, quick, enterQuick, shanghaiRows, roundScore, shanghaiNumber, numLabel, atcSeq,
+      g, isCutGame, pageTitle, aimText, quick, enterQuick, shanghaiRows, roundScore, shanghaiNumber, numLabel, atcSeq, atcStatus,
       backLink, colors, mySeat, mult, flash, bullLabel, bullRes, targets, inGame, modeLabel, ranks, canInput, turnTag, waitText,
       lastVisitText, lastShown, recentHit, visitPoints, isMe, rise, riseShown, statRows, canUndo,
       beginPlay, canBull, bullVisible, setBull, bullRethrow, leave,
@@ -2042,6 +2045,11 @@ button:disabled {
 .atc-step.done {
   background: var(--c);
   color: var(--on-accent);
+}
+
+.atc-step.half {
+  background: linear-gradient(90deg, var(--c) 50%, var(--key) 50%);
+  color: var(--text);
 }
 
 .atc-step.cur {

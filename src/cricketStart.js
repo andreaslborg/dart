@@ -14,7 +14,7 @@ export const STORE_KEY = 'borgdart_cricket_v1';
 export const ONLINE_PATH = 'scores/cricket';
 
 export const blankGame = () => ({
-  game: 'cricket', round: 1, rounds: 7, skip: false, progress: [], roundScores: [],
+  game: 'cricket', round: 1, rounds: 7, skip: false, progress: [], bullHits: [], roundScores: [],
   mode: 'local', phase: 'setup', variant: 'cut', order: 'free', legsToWin: 2, legNo: 1, level: 'pub', start: 'bull',
   players: [], legs: [], marks: [], points: [], stats: [], turn: 0, firstStarter: 0,
   visit: [], prev: null, lastVisits: [], legOver: false, lastLegWinner: 0, undo: [], matchId: null, startedAt: null,
@@ -38,6 +38,7 @@ export function normalize(raw) {
   g.lastVisits = arr(g.lastVisits, () => []).map(v => Object.values(v || {}));
   g.undo = Object.values(g.undo || {});
   g.progress = arr(g.progress, 0);
+  g.bullHits = arr(g.bullHits, 0);
   g.roundScores = arr(g.roundScores, () => ({})).map(r => ({ ...(r || {}) }));
   const b = g.bull || {};
   g.bull = { round: b.round || 1, results: arr(b.results, null), active: arr(b.active, false) };

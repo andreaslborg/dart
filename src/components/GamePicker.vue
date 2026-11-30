@@ -70,7 +70,7 @@ export default {
       { key: 'cricket', name: 'Cricket', desc: 'Luk 20–15 og bull, scor selv' },
       { key: 'cutthroat', name: 'Cut-throat', desc: 'Giv point væk, færrest vinder' },
       { key: 'shanghai', name: 'Shanghai', desc: 'Runde 1 på 1, runde 2 på 2 …' },
-      { key: 'atc', name: 'Around the Clock', desc: 'Ram 1 til 20 og bull i rækkefølge' },
+      { key: 'atc', name: 'Around the Clock', desc: '1 til 20 i rækkefølge, slut på bull' },
     ];
     const options = computed(() => OPTIONS[props.game] || null);
     const currentOption = computed(() => {

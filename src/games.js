@@ -8,9 +8,9 @@
 // the leg at once. Otherwise the highest total after the last round wins; a tie
 // at the top plays on with the next numbers (and then the bull) until it's decided.
 //
-// Around the Clock: hit 1, 2, 3 … 20 and finally the bull, in order. First to hit
-// the bull wins. With "skip", a double moves you 2 numbers on and a triple 3 (you
-// can't skip past the bull).
+// Around the Clock: hit 1, 2, 3 … 20 and finally the bull, in order. The bull is
+// finished with two 25s or one bullseye (50); first to do it wins. With "skip", a
+// double moves you 2 numbers on and a triple 3 (you can't skip past the bull).
 
 export const GAME_TITLES = { cricket: 'CRICKET', shanghai: 'SHANGHAI', atc: 'AROUND THE CLOCK' };
 export const GAME_NAMES = { cricket: 'Cricket', cutthroat: 'Cut-throat', shanghai: 'Shanghai', atc: 'Around the Clock' };
@@ -26,7 +26,11 @@ export function freshGameLeg(game, n) {
     return { round: 1, points: Array.from({ length: n }, () => 0), roundScores: Array.from({ length: n }, () => ({})) };
   }
   if (game === 'atc') {
-    return { progress: Array.from({ length: n }, () => 0), points: Array.from({ length: n }, () => 0) };
+    return {
+      progress: Array.from({ length: n }, () => 0),
+      bullHits: Array.from({ length: n }, () => 0), // 25 = 1, bullseye = 2; 2 finishes
+      points: Array.from({ length: n }, () => 0),
+    };
   }
   return {};
 }
@@ -61,8 +65,14 @@ export function applyGameDart(s, p, t, m) {
       const last = ATC_SEQUENCE.length - 1;
       const step = s.skip && t !== 25 ? m : 1;
       const at = s.progress[p];
-      // Skipping can take you to the bull, never past it.
-      s.progress[p] = t === 25 ? last + 1 : Math.min(last, at + step);
+      if (t === 25) {
+        // The bull needs two 25s or one bullseye.
+        s.bullHits[p] = Math.min(2, (s.bullHits[p] || 0) + m);
+        if (s.bullHits[p] >= 2) s.progress[p] = last + 1;
+      } else {
+        // Skipping can take you to the bull, never past it.
+        s.progress[p] = Math.min(last, at + step);
+      }
       s.points[p] = s.progress[p];
       res.marked = 1;
     }
@@ -130,6 +140,14 @@ export function quickKeys(n) {
   return [{ t: n, m: 1, label: String(n) }, { t: n, m: 2, label: `D${n}` }, { t: n, m: 3, label: `T${n}` }];
 }
 
+// "7", "BULL", "BULL ½" (one 25 hit) or "I mål".
+export function atcStatus(s, i) {
+  if (s.progress[i] >= ATC_SEQUENCE.length) return 'I mål';
+  const t = atcTarget(s, i);
+  if (t === 25 && (s.bullHits || [])[i] >= 1) return 'BULL ½';
+  return numLabel(t);
+}
+
 const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '–');
 
 export function gameStatRows(s, freshStats) {
@@ -143,7 +161,7 @@ export function gameStatRows(s, freshStats) {
     ];
   }
   return [
-    { label: 'Nået til', values: per((st, i) => (s.progress[i] >= ATC_SEQUENCE.length ? 'I mål' : numLabel(atcTarget(s, i)))) },
+    { label: 'Nået til', values: per((st, i) => atcStatus(s, i)) },
     { label: 'Træfprocent', values: per(st => pct(st.marks, st.darts)) },
     { label: 'Triples', values: per(st => st.triples) },
     { label: 'Pile', values: per(st => st.darts) },

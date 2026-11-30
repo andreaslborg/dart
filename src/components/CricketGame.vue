@@ -5,7 +5,7 @@
         <router-link :to="backLink" class="icon-link" aria-label="Tilbage" title="Tilbage" @click="leave">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
         </router-link>
-        <h1 class="page-title" :class="{ long: isCutGame }">{{ isCutGame ? 'CUT-THROAT' : 'CRICKET' }}</h1>
+        <h1 class="page-title" :class="{ long: pageTitle.length > 8, xlong: pageTitle.length > 12 }">{{ pageTitle }}</h1>
         <div v-if="inGame" class="pill">{{ modeLabel }}</div>
         <LockButton :available="inGame" />
       </header>
@@ -80,6 +80,7 @@
           <div class="turn-left">
             <span class="turn-tag">{{ turnTag }}</span>
             <span class="turn-name">{{ g.players[g.turn].name }}</span>
+            <span v-if="aimText" class="turn-aim">{{ aimText }}</span>
           </div>
           <div class="visit" aria-label="Pile i denne runde">
             <span v-for="k in 3" :key="'v' + k" class="visit-dart" :class="{ empty: !g.visit[k - 1], hit: g.visit[k - 1] && g.visit[k - 1].marked }">
@@ -103,7 +104,7 @@
         </section>
 
         <!-- Marks board -->
-        <div class="board" :style="{ '--cols': g.players.length }" role="table" aria-label="Cricket-tavle">
+        <div v-if="g.game === 'cricket'" class="board" :style="{ '--cols': g.players.length }" role="table" aria-label="Cricket-tavle">
           <div class="b-row b-head" role="row">
             <span class="b-num" role="columnheader"></span>
             <span
@@ -131,13 +132,63 @@
           </div>
         </div>
 
+        <!-- Shanghai: points per round -->
+        <div v-else-if="g.game === 'shanghai'" class="board" :style="{ '--cols': g.players.length }" role="table" aria-label="Shanghai-tavle">
+          <div class="b-row b-head" role="row">
+            <span class="b-num" role="columnheader"></span>
+            <span
+              v-for="(p, i) in g.players" :key="'sh' + i" role="columnheader"
+              class="b-player" :class="{ active: i === g.turn && g.phase === 'play' && !g.legOver }" :style="{ '--c': colors[i] }"
+            >
+              <span class="b-pname"><span class="dot" aria-hidden="true"></span>{{ p.name }}</span>
+              <span class="b-points"><span :key="'spv' + i + (riseShown[i] ? riseShown[i].key : '')" class="b-val" :class="{ bump: riseShown[i] }">{{ g.points[i] }}</span><transition name="rise"><span v-if="riseShown[i]" :key="riseShown[i].key" class="b-rise" :aria-label="`plus ${riseShown[i].amount}`">+{{ riseShown[i].amount }}</span></transition></span>
+              <span class="b-legs">{{ ranks[i] }}. plads</span>
+            </span>
+          </div>
+          <div v-for="r in shanghaiRows" :key="'sr' + r" class="b-row" :class="{ next: r === g.round && !g.legOver }" role="row">
+            <span class="b-num" role="rowheader">{{ numLabel(shanghaiNumber(r)) }}</span>
+            <span
+              v-for="(p, i) in g.players" :key="'sc' + r + i" role="cell"
+              class="b-cell sh-cell" :class="{ active: i === g.turn && g.phase === 'play' && !g.legOver, zero: roundScore(i, r) === 0 }" :style="{ '--c': colors[i] }"
+            >{{ roundScore(i, r) === null ? '' : (roundScore(i, r) || '–') }}</span>
+          </div>
+          <p class="sh-note">{{ g.round > g.rounds ? 'Omkamp: lige på point, der spilles videre' : `${g.rounds} runder · single, double og triple i samme runde = Shanghai` }}</p>
+        </div>
+
+        <!-- Around the Clock: progress per player -->
+        <div v-else class="atc-board" aria-label="Around the Clock">
+          <div
+            v-for="(p, i) in g.players" :key="'at' + i" class="atc-row"
+            :class="{ active: i === g.turn && g.phase === 'play' && !g.legOver }" :style="{ '--c': colors[i] }"
+          >
+            <div class="atc-head">
+              <span class="b-pname"><span class="dot" aria-hidden="true"></span>{{ p.name }}</span>
+              <span class="atc-next">{{ g.progress[i] >= atcSeq.length ? 'I MÅL' : numLabel(atcSeq[g.progress[i]]) }}</span>
+            </div>
+            <div class="atc-track" :aria-label="`${p.name} er nået til ${g.progress[i] >= atcSeq.length ? 'mål' : numLabel(atcSeq[g.progress[i]])}`">
+              <span
+                v-for="(n, k) in atcSeq" :key="'tr' + i + k"
+                class="atc-step" :class="{ done: k < g.progress[i], cur: k === g.progress[i] }"
+              >{{ n === 25 ? 'B' : n }}</span>
+            </div>
+          </div>
+          <p class="sh-note">Ram 1 til 20 og til sidst bull{{ g.skip ? ' · double springer 2 frem, triple 3' : '' }}</p>
+        </div>
+
         <!-- Dart input -->
         <template v-if="g.phase === 'play'">
           <p v-if="waitText" class="wait-text" aria-live="polite">{{ waitText }}</p>
-          <div class="mult" role="group" aria-label="Ring">
+          <div v-if="g.game !== 'cricket'" class="keypad targets-pad quick-pad">
+            <button
+              v-for="k in quick" :key="'q' + k.label" type="button" class="key" :class="{ ['m' + k.m]: true }"
+              :disabled="!canInput" @click="enterQuick(k)"
+            >{{ k.label }}</button>
+            <button type="button" class="key miss" :disabled="!canInput" @click="enterQuick(null)">MISS</button>
+          </div>
+          <div v-if="g.game === 'cricket'" class="mult" role="group" aria-label="Ring">
             <button v-for="m in [1, 2, 3]" :key="'m' + m" type="button" :class="{ selected: mult === m }" :disabled="!canInput" @click="mult = m">{{ ['Single', 'Double', 'Triple'][m - 1] }}</button>
           </div>
-          <div class="keypad targets-pad">
+          <div v-if="g.game === 'cricket'" class="keypad targets-pad">
             <button
               v-for="t in targets" :key="'k' + t" type="button" class="key"
               :class="{ next: isNextForTurn(t) }"
@@ -180,7 +231,7 @@
     <transition name="flash">
       <button v-if="flash" type="button" class="turn-flash" :style="{ '--c': flash.color }" @click="flash = null">
         <span class="tf-name">{{ flash.label }}</span>
-        <span class="tf-score">{{ flash.points }} point</span>
+        <span class="tf-score">{{ flash.sub }}</span>
       </button>
     </transition>
   </div>
@@ -201,6 +252,10 @@ import {
   TARGETS, targetName, dartLabel, freshStats, freshLeg, applyDart, legWinner, targetAllowed, deadFor, nextStrict,
   standing, fmtMpr, botTarget, dartToCricket, cricketLevel, isCut,
 } from '@/cricket';
+import {
+  GAME_TITLES, ATC_SEQUENCE, shanghaiNumber, numLabel, currentNumber, freshGameLeg, applyGameDart,
+  gameWinnerAfterDart, shanghaiRoundWinner, gameStanding, gameBotAim, dartToHit, quickKeys, gameStatRows,
+} from '@/games';
 import {
   blankGame, normalize, buildCricketGame, loadLocal, saveLocal, originOf, autoOpen, ONLINE_PATH,
 } from '@/cricketStart';
@@ -312,7 +367,38 @@ export default {
     const isCutGame = computed(() => isCut(g.value));
     const inGame = computed(() => ['bull', 'play', 'done'].includes(g.value.phase));
     const modeLabel = computed(() => ({ local: 'LOKALT', ai: 'AI', online: 'ONLINE' }[g.value.mode] || ''));
-    const ranks = computed(() => (g.value.players.length ? standing(g.value) : []));
+    const ranks = computed(() => {
+      if (!g.value.players.length) return [];
+      return g.value.game === 'cricket' ? standing(g.value) : gameStanding(g.value);
+    });
+    const pageTitle = computed(() => (g.value.game === 'cricket' && isCutGame.value ? 'CUT-THROAT' : GAME_TITLES[g.value.game] || 'CRICKET'));
+    const legStarter = () => (g.value.firstStarter + g.value.legNo - 1) % Math.max(1, g.value.players.length);
+    // Shanghai / Around the Clock: the number to throw at and its buttons.
+    const atcSeq = ATC_SEQUENCE;
+    const target = computed(() => (g.value.players.length ? currentNumber(g.value, g.value.turn) : null));
+    const quick = computed(() => (target.value ? quickKeys(target.value) : []));
+    const aimText = computed(() => {
+      const s = g.value;
+      if (s.game === 'shanghai') {
+        const n = shanghaiNumber(s.round);
+        return s.round > s.rounds ? `Omkamp · kast på ${numLabel(n)}` : `Runde ${s.round} af ${s.rounds} · kast på ${numLabel(n)}`;
+      }
+      if (s.game === 'atc' && target.value) return `Kast på ${numLabel(target.value)}`;
+      return '';
+    });
+    // Shanghai rows: up to 7 rounds around the current one.
+    const shanghaiRows = computed(() => {
+      const s = g.value;
+      const total = Math.max(s.rounds, s.round);
+      const start = Math.max(1, Math.min(s.round - 3, total - 6));
+      const out = [];
+      for (let r = start; r <= Math.min(total, start + 6); r++) out.push(r);
+      return out;
+    });
+    const roundScore = (i, r) => {
+      const v = (g.value.roundScores[i] || {})[`r${r}`];
+      return v === undefined ? null : v;
+    };
     const isBotTurn = computed(() => Boolean(g.value.players[g.value.turn] && g.value.players[g.value.turn].bot));
     const myTurn = computed(() => {
       const s = g.value;
@@ -367,6 +453,7 @@ export default {
     // Board cells hit (for an effect) in the previous visit or so far this turn get a ring.
     const recentHit = (i, t) => {
       const s = g.value;
+      if (s.game !== 'cricket') return false;
       const hit = (v) => Boolean(v && v.p === i && (v.darts || []).some(d => d.t === t && d.marked));
       const cur = s.visit.length && !s.legOver ? { p: s.turn, darts: s.visit } : null;
       return hit(lastShown.value) || hit(cur);
@@ -381,6 +468,7 @@ export default {
 
     const statRows = computed(() => {
       const s = g.value;
+      if (s.game !== 'cricket') return gameStatRows(s, freshStats);
       const per = (fn) => s.players.map((p, i) => fn(s.stats[i] || freshStats(), i));
       return [
         { label: 'MPR', values: per(st => fmtMpr(st)) },
@@ -396,7 +484,8 @@ export default {
       const s = g.value;
       if (s.mode !== 'local' || s.phase !== 'play' || s.legOver) return;
       clearTimeout(flashTimer);
-      flash.value = { label: turnLabel(s.players[s.turn].name), color: colors[s.turn], points: s.points[s.turn] };
+      const sub = s.game === 'atc' ? `Kast på ${numLabel(currentNumber(s, s.turn))}` : `${s.points[s.turn]} point`;
+      flash.value = { label: turnLabel(s.players[s.turn].name), color: colors[s.turn], sub };
       flashTimer = setTimeout(() => { flash.value = null; }, 1100);
     };
 
@@ -420,16 +509,25 @@ export default {
         };
       });
       const record = {
+        game: s.game,
         startedAt: s.startedAt, updatedAt: Date.now(), mode: s.mode, variant: s.variant, order: s.order, legsToWin: s.legsToWin, players,
       };
       if (s.mode === 'ai') record.level = s.level;
+      if (s.game === 'shanghai') {
+        record.rounds = s.rounds;
+        s.players.forEach((p, i) => { players[`p${i + 1}`].points = s.points[i]; });
+      }
+      if (s.game === 'atc') record.skip = s.skip;
       if (s.phase === 'done') record.winner = s.players[s.lastLegWinner].name;
       set(firebaseRef(database, `history/cricket/${s.matchId}`), record).catch(err => console.error('Kunne ikke gemme kamp:', err));
     };
 
     const snapshot = () => {
       const s = g.value;
-      return JSON.stringify({ by: s.turn, marks: s.marks, points: s.points, turn: s.turn, visit: s.visit, prev: s.prev, lastVisits: s.lastVisits, stats: s.stats });
+      return JSON.stringify({
+        by: s.turn, marks: s.marks, points: s.points, turn: s.turn, visit: s.visit, prev: s.prev, lastVisits: s.lastVisits, stats: s.stats,
+        round: s.round, progress: s.progress, roundScores: s.roundScores,
+      });
     };
 
     const endVisit = () => {
@@ -439,6 +537,8 @@ export default {
       s.lastVisits[s.turn] = s.visit.slice();
       s.visit = [];
       s.turn = (s.turn + 1) % s.players.length;
+      // Shanghai: everyone has thrown this round.
+      if (s.game === 'shanghai' && s.turn === legStarter()) s.round += 1;
       mult.value = 1;
       showFlash();
     };
@@ -469,7 +569,7 @@ export default {
       const p = s.turn;
       s.undo.push(snapshot());
       if (s.undo.length > UNDO_MAX) s.undo.splice(0, s.undo.length - UNDO_MAX);
-      const res = applyDart(s, p, t, t ? m : 0);
+      const res = s.game === 'cricket' ? applyDart(s, p, t, t ? m : 0) : applyGameDart(s, p, t, t ? m : 0);
       const st = s.stats[p];
       st.darts += 1;
       st.marks += res.marked;
@@ -477,13 +577,28 @@ export default {
       st.given += res.gave;
       // `to` = who got the points (the thrower in normal Cricket, the opponents in cut-throat), `each` = per player.
       s.visit.push({ t: t || 0, m: t ? m : 0, marked: res.marked, gave: res.gave, to: res.to, each: res.to.length ? res.gave / res.to.length : 0 });
-      const w = legWinner(s);
+      const w = s.game === 'cricket' ? legWinner(s) : gameWinnerAfterDart(s, p);
       if (w >= 0) {
         finishLeg(w);
       } else if (s.visit.length >= 3) {
-        endVisit();
+        endOrFinishVisit();
       }
       commit();
+    };
+
+    // After a full visit: Shanghai may be decided at the end of the last round.
+    const endOrFinishVisit = () => {
+      const s = g.value;
+      const rw = s.game === 'shanghai' ? shanghaiRoundWinner(s, legStarter()) : -1;
+      if (rw >= 0) finishLeg(rw);
+      else endVisit();
+    };
+
+    const enterQuick = (k) => {
+      if (!canInput.value) return;
+      buzz();
+      if (k) throwOne(k.t, k.m);
+      else throwOne(0, 0);
     };
 
     const enter = (t) => {
@@ -502,8 +617,9 @@ export default {
         s.undo.push(snapshot());
         s.stats[s.turn].darts += 1;
         s.visit.push({ t: 0, m: 0, marked: 0, gave: 0 });
+        if (s.game === 'shanghai') applyGameDart(s, s.turn, 0, 0);
       }
-      endVisit();
+      endOrFinishVisit();
       commit();
     };
 
@@ -522,6 +638,7 @@ export default {
       Object.assign(g.value, {
         marks: o.marks, points: o.points, turn: o.turn, visit: o.visit || [], prev: o.prev || null, stats: o.stats,
         lastVisits: o.lastVisits || g.value.players.map(() => []),
+        round: o.round || 1, progress: o.progress || g.value.progress, roundScores: o.roundScores || g.value.roundScores,
       });
     };
 
@@ -553,7 +670,7 @@ export default {
 
     const nextLeg = () => {
       const s = g.value;
-      Object.assign(s, freshLeg(s.players.length));
+      Object.assign(s, freshLeg(s.players.length), freshGameLeg(s.game, s.players.length));
       s.legNo += 1;
       s.legOver = false;
       s.visit = [];
@@ -577,8 +694,9 @@ export default {
           botBusy.value = false;
           return;
         }
-        const a = botTarget(cur, cur.turn);
-        const hit = dartToCricket(throwDart({ ring: a.ring, n: a.t, value: 0 }, level));
+        const a = cur.game === 'cricket' ? botTarget(cur, cur.turn) : gameBotAim(cur, cur.turn);
+        const dart = throwDart({ ring: a.ring, n: a.t, value: 0 }, level);
+        const hit = cur.game === 'cricket' ? dartToCricket(dart) : dartToHit(dart);
         const turnBefore = cur.turn;
         throwOne(hit.t, hit.m);
         if (cur.turn === turnBefore && !cur.legOver && cur.phase === 'play') {
@@ -601,8 +719,9 @@ export default {
     const rematch = () => {
       const s = g.value;
       stopTimers();
+      const option = { shanghai: String(s.rounds), atc: s.skip ? 'skip' : 'plain' }[s.game] || s.order;
       const fresh = buildCricketGame({
-        mode: s.mode, variant: s.variant, players: s.players, order: s.order, legsToWin: s.legsToWin, level: s.level, start: s.start,
+        game: s.game, mode: s.mode, variant: s.variant, players: s.players, order: option, legsToWin: s.legsToWin, level: s.level, start: s.start,
       });
       Object.assign(s, fresh);
       commit();
@@ -651,7 +770,8 @@ export default {
     });
 
     return {
-      g, isCutGame, backLink, colors, mySeat, mult, flash, bullLabel, bullRes, targets, inGame, modeLabel, ranks, canInput, turnTag, waitText,
+      g, isCutGame, pageTitle, aimText, quick, enterQuick, shanghaiRows, roundScore, shanghaiNumber, numLabel, atcSeq,
+      backLink, colors, mySeat, mult, flash, bullLabel, bullRes, targets, inGame, modeLabel, ranks, canInput, turnTag, waitText,
       lastVisitText, lastShown, recentHit, visitPoints, isMe, rise, riseShown, statRows, canUndo,
       beginPlay, canBull, bullVisible, setBull, bullRethrow, leave,
       allowed, isDead, isNextForTurn, markText, targetName, dartLabel, enter, endVisitEarly, undoDart, nextLeg, continueMatch, legLeaders, rematch, quitMatch,
@@ -1833,5 +1953,103 @@ button:disabled {
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--muted);
+}
+
+/* ---------- Shanghai / Around the Clock */
+.page-title.xlong {
+  font-size: 18px;
+}
+
+.turn-aim {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--soft);
+  white-space: nowrap;
+}
+
+.sh-cell {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 18px;
+  color: var(--text);
+}
+
+.sh-cell.zero {
+  color: var(--faint);
+}
+
+.sh-note {
+  margin: 6px 4px 4px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.atc-board {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.atc-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: inset 3px 0 0 var(--c);
+}
+
+.atc-row.active {
+  background: color-mix(in srgb, var(--c) 14%, var(--surface));
+}
+
+.atc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.atc-next {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 26px;
+  line-height: 1;
+  color: var(--c);
+}
+
+.atc-track {
+  display: grid;
+  grid-template-columns: repeat(21, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.atc-step {
+  height: 18px;
+  border-radius: 3px;
+  background: var(--key);
+  color: var(--faint);
+  font-size: 9px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.atc-step.done {
+  background: var(--c);
+  color: var(--on-accent);
+}
+
+.atc-step.cur {
+  box-shadow: inset 0 0 0 2px var(--c);
+  color: var(--text);
+}
+
+.quick-pad .key.m3 {
+  background: color-mix(in srgb, var(--accent) 22%, var(--key));
 }
 </style>

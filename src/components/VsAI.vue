@@ -26,7 +26,7 @@
           <div class="levels">
             <button v-for="lv in levelList" :key="lv.key" type="button" class="level" :class="{ selected: setup.level === lv.key }" @click="setup.level = lv.key">
               <span class="level-name">{{ lv.name }}</span>
-              <span class="level-avg">{{ setup.game !== 'x01' ? `ca. ${cricketMpr[lv.key]} MPR` : `Gns. ca. ${lv.target}` }}</span>
+              <span class="level-avg">{{ setup.game === 'x01' ? `Gns. ca. ${lv.target}` : (['cricket', 'cutthroat'].includes(setup.game) ? `ca. ${cricketMpr[lv.key]} MPR` : '') }}</span>
             </button>
           </div>
         </div>
@@ -382,6 +382,7 @@ export default {
         startCricket({
           mode: 'ai',
           players: [{ name }, { name: botNameFor(setup.level), bot: setup.level }],
+          game: setup.game,
           order: setup.order,
           variant: setup.game === 'cutthroat' ? 'cut' : 'standard',
           legsToWin: setup.legsToWin,

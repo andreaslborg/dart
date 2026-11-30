@@ -349,7 +349,7 @@ export default {
           p1Legs: m.players.p1.legs || 0,
           p2Legs: m.players.p2.legs || 0,
           saved: true,
-          game: m.variant === 'standard' ? 'CRICKET' : 'CUT-THROAT',
+          game: { shanghai: 'SHANGHAI', atc: 'AROUND THE CLOCK' }[m.game] || (m.variant === 'standard' ? 'CRICKET' : 'CUT-THROAT'),
           endedAt: m.updatedAt || m.startedAt || 0,
         } : null;
       }, () => {});
@@ -882,6 +882,7 @@ export default {
       startCricket({
         mode: 'online',
         players: [{ name: player1Name.value }, { name: player2Name.value }],
+        game: pending.game,
         order: pending.order || 'free',
         variant: pending.game === 'cutthroat' ? 'cut' : 'standard',
         legsToWin: shared.legsToWin || 2,

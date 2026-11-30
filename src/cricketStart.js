@@ -1,4 +1,5 @@
-// Starting, storing and resuming Cricket games.
+// Starting, storing and resuming the dart-by-dart games: Cricket, Shanghai and
+// Around the Clock (state.game = 'cricket' | 'shanghai' | 'atc').
 //
 // Cricket is picked as a game type in the normal setups (scoreboard "Ny kamp",
 // Spil mod AI, Lokalt mod venner). Those setups call startCricket(), which writes
@@ -7,11 +8,13 @@
 // phones share it.
 import { getDatabase, ref as firebaseRef, set, push } from 'firebase/database';
 import { TARGETS, freshStats, freshLeg } from '@/cricket';
+import { freshGameLeg } from '@/games';
 
 export const STORE_KEY = 'borgdart_cricket_v1';
 export const ONLINE_PATH = 'scores/cricket';
 
 export const blankGame = () => ({
+  game: 'cricket', round: 1, rounds: 7, skip: false, progress: [], roundScores: [],
   mode: 'local', phase: 'setup', variant: 'cut', order: 'free', legsToWin: 2, legNo: 1, level: 'pub', start: 'bull',
   players: [], legs: [], marks: [], points: [], stats: [], turn: 0, firstStarter: 0,
   visit: [], prev: null, lastVisits: [], legOver: false, lastLegWinner: 0, undo: [], matchId: null, startedAt: null,
@@ -34,6 +37,8 @@ export function normalize(raw) {
   g.visit = Object.values(g.visit || {});
   g.lastVisits = arr(g.lastVisits, () => []).map(v => Object.values(v || {}));
   g.undo = Object.values(g.undo || {});
+  g.progress = arr(g.progress, 0);
+  g.roundScores = arr(g.roundScores, () => ({})).map(r => ({ ...(r || {}) }));
   const b = g.bull || {};
   g.bull = { round: b.round || 1, results: arr(b.results, null), active: arr(b.active, false) };
   return g;
@@ -43,8 +48,13 @@ export function normalize(raw) {
 export function buildCricketGame(cfg) {
   const players = cfg.players.map(p => (p.bot ? { name: p.name, bot: p.bot } : { name: p.name }));
   const n = players.length;
+  const game = ['shanghai', 'atc'].includes(cfg.game) ? cfg.game : 'cricket';
   const g = {
     ...blankGame(),
+    game,
+    // Shanghai: 7 or 20 rounds; Around the Clock: doubles/triples skip ahead. Both come from the picker's option.
+    rounds: cfg.order === '20' ? 20 : 7,
+    skip: cfg.order === 'skip',
     mode: cfg.mode,
     variant: cfg.variant === 'cut' ? 'cut' : 'standard',
     order: cfg.order || 'free',
@@ -56,6 +66,7 @@ export function buildCricketGame(cfg) {
     lastVisits: players.map(() => []),
     stats: players.map(freshStats),
     ...freshLeg(n),
+    ...freshGameLeg(game, n),
     matchId: push(firebaseRef(getDatabase(), 'history/cricket')).key,
     startedAt: Date.now(),
   };

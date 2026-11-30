@@ -334,7 +334,7 @@ export default {
       setupError.value = '';
       if (setup.game !== 'x01') {
         startCricket({
-          mode: 'local', players: names.map(name => ({ name })), order: setup.order, variant: setup.game === 'cutthroat' ? 'cut' : 'standard', legsToWin: setup.legsToWin,
+          game: setup.game, mode: 'local', players: names.map(name => ({ name })), order: setup.order, variant: setup.game === 'cutthroat' ? 'cut' : 'standard', legsToWin: setup.legsToWin,
           start: setup.startMode === 'bull' ? 'bull' : 'p0',
         }, router, route.query);
         return;

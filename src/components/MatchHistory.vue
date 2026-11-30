@@ -27,16 +27,22 @@
         <div class="tabs" role="tablist" aria-label="Visning">
           <button v-if="matches.length" type="button" role="tab" :aria-selected="tab === 'overview' ? 'true' : 'false'" :class="{ selected: tab === 'overview' }" @click="tab = 'overview'">Overblik</button>
           <button v-if="matches.length" type="button" role="tab" :aria-selected="tab === 'player' ? 'true' : 'false'" :class="{ selected: tab === 'player' }" @click="tab = 'player'">Spiller</button>
-          <button v-if="cricketMatches.length" type="button" role="tab" :aria-selected="tab === 'cricket' ? 'true' : 'false'" :class="{ selected: tab === 'cricket' }" @click="tab = 'cricket'">Cricket</button>
+          <button v-if="cricketMatches.length" type="button" role="tab" :aria-selected="tab === 'cricket' ? 'true' : 'false'" :class="{ selected: tab === 'cricket' }" @click="tab = 'cricket'">Andre spil</button>
         </div>
 
         <!-- ================= CRICKET ================= -->
         <template v-if="tab === 'cricket'">
+          <div v-if="otherFamilies.length > 1" class="tabs games-filter" role="tablist" aria-label="Spil">
+            <button
+              v-for="f in otherFamilies" :key="f" type="button" role="tab"
+              :aria-selected="otherFamily === f ? 'true' : 'false'" :class="{ selected: otherFamily === f }" @click="otherGame = f"
+            >{{ familyNames[f] }}</button>
+          </div>
           <section class="block">
-            <h2 class="section-title">CRICKET · STILLING</h2>
+            <h2 class="section-title">{{ familyNames[otherFamily].toUpperCase() }} · STILLING</h2>
             <div class="c-table">
               <div class="c-row c-head">
-                <span>Spiller</span><span>Kampe</span><span>Sejre</span><span>MPR</span>
+                <span>Spiller</span><span>Kampe</span><span>Sejre</span><span>{{ familyStat[otherFamily] }}</span>
               </div>
               <div v-for="r in cricketTable" :key="r.name" class="c-row">
                 <span class="c-name">{{ r.name }}</span><span>{{ r.matches }}</span><span>{{ r.wins }}</span><span>{{ r.mpr }}</span>
@@ -44,9 +50,9 @@
             </div>
           </section>
           <section class="block">
-            <h2 class="section-title">CRICKET · KAMPE</h2>
+            <h2 class="section-title">{{ familyNames[otherFamily].toUpperCase() }} · KAMPE</h2>
             <ul class="matches">
-              <li v-for="m in cricketMatches" :key="m.id" class="match">
+              <li v-for="m in familyMatches" :key="m.id" class="match">
                 <div class="match-head">
                   <span class="match-date">{{ formatDate(m.startedAt) }} · {{ cricketModeLabel(m) }}</span>
                   <span class="match-tools">
@@ -59,7 +65,7 @@
                 <ul class="multi-body">
                   <li v-for="p in m.list" :key="p.key" :class="{ won: p.won }">
                     <span class="ms-name">{{ p.name }}</span>
-                    <span class="ms-avg">MPR {{ p.mpr }}</span>
+                    <span class="ms-avg">{{ familyStat[otherFamily] }} {{ p.mpr }}</span>
                     <span class="ms-legs">{{ p.legs }}</span>
                   </li>
                 </ul>
@@ -308,6 +314,15 @@ export default {
     // ---- cricket (stored separately under history/cricket)
     const rawCricket = ref(null);
     const fmtMpr = (marks, visits) => (visits ? (marks / visits).toFixed(2) : '–');
+    // Shanghai and Around the Clock are stored here too (field `game`).
+    const familyOf = (m) => (m.game === 'shanghai' || m.game === 'atc' ? m.game : 'cricket');
+    const familyNames = { cricket: 'Cricket', shanghai: 'Shanghai', atc: 'Around the Clock' };
+    const familyStat = { cricket: 'MPR', shanghai: 'Pr. runde', atc: 'Træf' };
+    const statFor = (fam, r) => {
+      if (fam === 'shanghai') return r.visits ? (r.given / r.visits).toFixed(1) : '–';
+      if (fam === 'atc') return r.darts ? `${Math.round((r.marks / r.darts) * 100)}%` : '–';
+      return fmtMpr(r.marks, r.visits);
+    };
     const cricketMatches = computed(() => Object.entries(rawCricket.value || {})
       .map(([id, m]) => {
         const ps = ['p1', 'p2', 'p3', 'p4'].map(k => (m.players || {})[k]).filter(Boolean);
@@ -315,31 +330,40 @@ export default {
         const leaders = ps.filter(p => (p.legs || 0) === top).length;
         const list = ps.map((p, i) => ({
           key: `p${i}`, name: p.name, legs: p.legs || 0, marks: p.marks || 0, visits: p.visits || 0,
-          mpr: fmtMpr(p.marks || 0, p.visits || 0), won: top > 0 && (p.legs || 0) === top && leaders === 1,
+          given: p.given || 0, darts: p.darts || 0,
+          mpr: statFor(familyOf(m), { marks: p.marks || 0, visits: p.visits || 0, given: p.given || 0, darts: p.darts || 0 }), won: top > 0 && (p.legs || 0) === top && leaders === 1,
         })).sort((a, b) => b.legs - a.legs);
         return { ...m, id, list };
       })
       .filter(m => m.list.length)
       .sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0)));
+    const otherGame = ref('cricket');
+    const otherFamilies = computed(() => ['cricket', 'shanghai', 'atc'].filter(f => cricketMatches.value.some(m => familyOf(m) === f)));
+    const otherFamily = computed(() => (otherFamilies.value.includes(otherGame.value) ? otherGame.value : (otherFamilies.value[0] || 'cricket')));
+    const familyMatches = computed(() => cricketMatches.value.filter(m => familyOf(m) === otherFamily.value));
     const cricketTable = computed(() => {
       const by = new Map();
-      cricketMatches.value.forEach((m) => {
+      familyMatches.value.forEach((m) => {
         m.list.forEach((p) => {
           const k = normalizeName(p.name);
-          const r = by.get(k) || { name: p.name, matches: 0, wins: 0, marks: 0, visits: 0 };
+          const r = by.get(k) || { name: p.name, matches: 0, wins: 0, marks: 0, visits: 0, given: 0, darts: 0 };
           r.matches += 1;
           if (p.won) r.wins += 1;
           r.marks += p.marks;
           r.visits += p.visits;
+          r.given += p.given;
+          r.darts += p.darts;
           by.set(k, r);
         });
       });
       return [...by.values()]
-        .map(r => ({ ...r, mpr: fmtMpr(r.marks, r.visits) }))
+        .map(r => ({ ...r, mpr: statFor(otherFamily.value, r) }))
         .sort((a, b) => (b.wins - a.wins) || (b.matches - a.matches));
     });
     const cricketModeLabel = (m) => {
       const mode = { local: 'Lokalt', ai: 'Mod AI', online: 'Online' }[m.mode] || 'Cricket';
+      if (m.game === 'shanghai') return `Shanghai · ${mode} · ${m.rounds || 7} runder`;
+      if (m.game === 'atc') return `Around the Clock · ${mode}${m.skip ? ' · springer' : ''}`;
       const kind = m.variant === 'standard' ? 'Cricket' : 'Cut-throat';
       return `${kind} · ${mode}${m.order === 'strict' ? ' · 20→15' : ''}`;
     };
@@ -508,6 +532,7 @@ export default {
       loading, matches, names, playerA, playerB, h2h, h2hRows, recordCards,
       currentMatchId, backLink, deleteMatch, deleteAll, formatDate, formatNumber, average,
       cricketMatches, cricketTable, cricketModeLabel, deleteCricket,
+      otherGame, otherFamilies, otherFamily, familyMatches, familyNames, familyStat,
       tab, metric, profileName, onProfilePick, isOneVsOne, matchSides, profileListNewest, tiles, chartPoints, badges, earnedCount, iconPaths: ICON_PATHS,
     };
   },
@@ -831,7 +856,8 @@ select {
 /* Tabs */
 .tabs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 4px;
   background: var(--surface);
   border-radius: 12px;
@@ -1311,5 +1337,9 @@ select {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.games-filter {
+  margin-bottom: 4px;
 }
 </style>

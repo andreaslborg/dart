@@ -74,6 +74,7 @@ export default {
     players: { type: Array, required: true },
     progress: { type: Array, required: true },
     colors: { type: Array, required: true },
+    fields: { type: Array, default: () => WALK_FIELDS },
     turn: { type: Number, default: 0 },
     active: { type: Boolean, default: true },
   },
@@ -90,16 +91,16 @@ export default {
     };
     const fieldPath = (f) => sector(R[f.ring].r1, R[f.ring].r2, SEGMENTS.indexOf(f.n));
     const onPath = (n) => WALK_NUMBERS.includes(n);
-    const finished = (i) => (props.progress[i] || 0) >= WALK_FIELDS.length;
-    const fieldOf = (i) => WALK_FIELDS[Math.min(props.progress[i] || 0, WALK_FIELDS.length - 1)];
-    const trail = computed(() => WALK_FIELDS.slice(0, Math.min(props.progress[props.turn] || 0, WALK_FIELDS.length)));
+    const finished = (i) => (props.progress[i] || 0) >= props.fields.length;
+    const fieldOf = (i) => props.fields[Math.min(props.progress[i] || 0, props.fields.length - 1)];
+    const trail = computed(() => props.fields.slice(0, Math.min(props.progress[props.turn] || 0, props.fields.length)));
     const initial = (i) => ((props.players[i] && props.players[i].name) || '?').trim().charAt(0).toUpperCase() || '?';
 
     // One marker per player in the middle of their field; players on the same field sit side by side.
     const markers = computed(() => {
       const groups = new Map();
       props.players.forEach((p, i) => {
-        const key = finished(i) ? 'done' : String(Math.min(props.progress[i] || 0, WALK_FIELDS.length - 1));
+        const key = finished(i) ? 'done' : String(Math.min(props.progress[i] || 0, props.fields.length - 1));
         groups.set(key, [...(groups.get(key) || []), i]);
       });
       const out = [];
@@ -110,7 +111,7 @@ export default {
             out.push({ i, x: off * 24, y: 0 }); // finished: on the bull
             return;
           }
-          const f = WALK_FIELDS[Number(key)];
+          const f = props.fields[Number(key)];
           const ring = R[f.ring];
           const mid = (ring.r1 + ring.r2) / 2;
           const k = SEGMENTS.indexOf(f.n);

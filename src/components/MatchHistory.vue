@@ -363,7 +363,7 @@ export default {
     const cricketModeLabel = (m) => {
       const mode = { local: 'Lokalt', ai: 'Mod AI', online: 'Online' }[m.mode] || 'Cricket';
       if (m.game === 'shanghai') return `Shanghai · ${mode} · ${m.rounds || 7} runder`;
-      if (m.game === 'walk') return `11 til 6 · ${mode}`;
+      if (m.game === 'walk') return `${m.reverse ? '6 til 11' : '11 til 6'} · ${mode}`;
       if (m.game === 'atc') return `Around the Clock · ${mode}${m.skip ? ' · springer' : ''}`;
       const kind = m.variant === 'standard' ? 'Cricket' : 'Cut-throat';
       return `${kind} · ${mode}${m.order === 'strict' ? ' · 20→15' : ''}`;

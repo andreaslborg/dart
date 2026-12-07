@@ -52,6 +52,7 @@ const OPTIONS = {
   shanghai: { label: 'RUNDER', values: [{ key: '7', label: '7 runder' }, { key: '20', label: '20 runder' }] },
   atc: { label: 'DOUBLE OG TRIPLE', values: [{ key: 'plain', label: 'Tæller 1' }, { key: 'skip', label: 'Springer 2 og 3' }] },
 };
+OPTIONS.walk = { label: 'RETNING', values: [{ key: 'fwd', label: '11 → 6' }, { key: 'rev', label: '6 → 11' }] };
 OPTIONS.cutthroat = OPTIONS.cricket;
 export default {
   name: 'GamePicker',
@@ -72,7 +73,7 @@ export default {
       { key: 'cutthroat', name: 'Cut-throat', desc: 'Giv point væk, færrest vinder' },
       { key: 'shanghai', name: 'Shanghai', desc: 'Runde 1 på 1, runde 2 på 2 …' },
       { key: 'atc', name: 'Around the Clock', desc: '1 til 20 i rækkefølge, slut på bull' },
-      { key: 'walk', name: '11 til 6', desc: 'D, S, T, S på hvert tal over skiven' },
+      { key: 'walk', name: '11 til 6', desc: 'D, S, T, S på hvert tal, begge veje' },
     ];
     const options = computed(() => OPTIONS[props.game] || null);
     const currentOption = computed(() => {

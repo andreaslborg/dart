@@ -22,13 +22,17 @@ export const GAME_NAMES = { cricket: 'Cricket', cutthroat: 'Cut-throat', shangha
 
 export const WALK_NUMBERS = [11, 14, 9, 12, 5, 20, 1, 18, 4, 13, 6];
 // ring: D, SO (outer single), T, SI (inner single); m: the multiplier shown on the dart chip.
-export const WALK_FIELDS = WALK_NUMBERS.flatMap(n => [
+const fieldsFor = (nums) => nums.flatMap(n => [
   { n, ring: 'D', m: 2, label: `D${n}` },
   { n, ring: 'SO', m: 1, label: `S${n}` },
   { n, ring: 'T', m: 3, label: `T${n}` },
   { n, ring: 'SI', m: 1, label: `S${n}` },
 ]);
-export const walkField = (s, p) => WALK_FIELDS[Math.min(s.progress[p] || 0, WALK_FIELDS.length - 1)];
+export const WALK_FIELDS = fieldsFor(WALK_NUMBERS);
+// The other way round: 6 to 11 (still D, S, T, S on every number).
+export const WALK_FIELDS_REV = fieldsFor([...WALK_NUMBERS].reverse());
+export const walkFields = (s) => (s && s.reverse ? WALK_FIELDS_REV : WALK_FIELDS);
+export const walkField = (s, p) => walkFields(s)[Math.min(s.progress[p] || 0, WALK_FIELDS.length - 1)];
 const RING_TEXT = { D: 'double', SO: 'ydre single', T: 'triple', SI: 'indre single' };
 export const walkFieldText = (f) => `${f.label} · ${RING_TEXT[f.ring]}`;
 

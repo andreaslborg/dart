@@ -157,7 +157,8 @@
 
         <!-- 11 til 6: the board with every player's field -->
         <template v-else-if="g.game === 'walk'">
-          <WalkBoard :fields="walkFields(g)" :players="g.players" :progress="g.progress" :colors="colors" :turn="g.turn" :active="g.phase === 'play' && !g.legOver" />
+          <WalkArcBoard v-if="g.arc" :fields="walkFields(g)" :players="g.players" :progress="g.progress" :colors="colors" :turn="g.turn" :active="g.phase === 'play' && !g.legOver" />
+          <WalkBoard v-else :fields="walkFields(g)" :players="g.players" :progress="g.progress" :colors="colors" :turn="g.turn" :active="g.phase === 'play' && !g.legOver" />
           <div class="walk-legend" :class="{ many: g.players.length > 2 }">
             <span v-for="(p, i) in g.players" :key="'wl' + i" class="wl" :class="{ active: i === g.turn && g.phase === 'play' && !g.legOver }" :style="{ '--c': colors[i] }">
               <span class="dot" aria-hidden="true"></span>
@@ -262,6 +263,7 @@ import { showConfirm } from '@/dialog';
 import { local, buzz } from '@/settings';
 import LockButton from '@/components/LockButton.vue';
 import WalkBoard from '@/components/WalkBoard.vue';
+import WalkArcBoard from '@/components/WalkArcBoard.vue';
 import {
   TARGETS, targetName, dartLabel, freshStats, freshLeg, applyDart, legWinner, targetAllowed, deadFor, nextStrict,
   standing, fmtMpr, botTarget, dartToCricket, cricketLevel, isCut,
@@ -269,7 +271,7 @@ import {
 import {
   GAME_TITLES, ATC_SEQUENCE, atcStatus, shanghaiNumber, numLabel, currentNumber, freshGameLeg, applyGameDart,
   gameWinnerAfterDart, shanghaiRoundWinner, gameStanding, gameBotAim, dartToHit, quickKeys, gameStatRows,
-  WALK_FIELDS, walkField, walkFields, walkFieldText, walkDartToHit,
+  walkField, walkFields, walkFieldText, walkDartToHit,
 } from '@/games';
 import {
   blankGame, normalize, buildCricketGame, loadLocal, saveLocal, originOf, autoOpen, ONLINE_PATH,
@@ -281,7 +283,7 @@ const plain = (o) => JSON.parse(JSON.stringify(o));
 
 export default {
   name: 'CricketGame',
-  components: { LockButton, WalkBoard },
+  components: { LockButton, WalkBoard, WalkArcBoard },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -388,6 +390,7 @@ export default {
     });
     const pageTitle = computed(() => {
       if (g.value.game === 'cricket' && isCutGame.value) return 'CUT-THROAT';
+      if (g.value.game === 'walk' && g.value.arc) return '11 TIL 6 RUNDT';
       if (g.value.game === 'walk' && g.value.reverse) return '6 TIL 11';
       return GAME_TITLES[g.value.game] || 'CRICKET';
     });
@@ -404,7 +407,7 @@ export default {
       }
       return target.value ? quickKeys(target.value) : [];
     });
-    const walkTotal = WALK_FIELDS.length;
+    const walkTotal = computed(() => walkFields(g.value).length);
     const walkLabelOf = (i) => walkField(g.value, i).label;
     const aimText = computed(() => {
       const s = g.value;
@@ -552,7 +555,10 @@ export default {
         s.players.forEach((p, i) => { players[`p${i + 1}`].points = s.points[i]; });
       }
       if (s.game === 'atc') record.skip = s.skip;
-      if (s.game === 'walk') record.reverse = s.reverse;
+      if (s.game === 'walk') {
+        record.reverse = s.reverse;
+        record.arc = s.arc;
+      }
       if (s.phase === 'done') record.winner = s.players[s.lastLegWinner].name;
       set(firebaseRef(database, `history/cricket/${s.matchId}`), record).catch(err => console.error('Kunne ikke gemme kamp:', err));
     };
@@ -760,7 +766,7 @@ export default {
     const rematch = () => {
       const s = g.value;
       stopTimers();
-      const option = { shanghai: String(s.rounds), atc: s.skip ? 'skip' : 'plain', walk: s.reverse ? 'rev' : 'fwd' }[s.game] || s.order;
+      const option = { shanghai: String(s.rounds), atc: s.skip ? 'skip' : 'plain', walk: s.arc ? 'arc' : (s.reverse ? 'rev' : 'fwd') }[s.game] || s.order;
       const fresh = buildCricketGame({
         game: s.game, mode: s.mode, variant: s.variant, players: s.players, order: option, legsToWin: s.legsToWin, level: s.level, start: s.start,
       });

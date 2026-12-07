@@ -52,7 +52,7 @@ const OPTIONS = {
   shanghai: { label: 'RUNDER', values: [{ key: '7', label: '7 runder' }, { key: '20', label: '20 runder' }] },
   atc: { label: 'DOUBLE OG TRIPLE', values: [{ key: 'plain', label: 'Tæller 1' }, { key: 'skip', label: 'Springer 2 og 3' }] },
 };
-OPTIONS.walk = { label: 'RETNING', values: [{ key: 'fwd', label: '11 → 6' }, { key: 'rev', label: '6 → 11' }] };
+OPTIONS.walk = { label: 'VERSION', values: [{ key: 'fwd', label: '11 → 6' }, { key: 'rev', label: '6 → 11' }, { key: 'arc', label: 'Rundt (44)' }] };
 OPTIONS.cutthroat = OPTIONS.cricket;
 export default {
   name: 'GamePicker',

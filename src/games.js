@@ -37,8 +37,23 @@ export const WALK_FIELDS = [
 ];
 // The other way round: D6 to D11.
 export const WALK_FIELDS_REV = [...WALK_FIELDS].reverse();
-export const walkFields = (s) => (s && s.reverse ? WALK_FIELDS_REV : WALK_FIELDS);
-export const walkField = (s, p) => walkFields(s)[Math.min(s.progress[p] || 0, WALK_FIELDS.length - 1)];
+// "Rundt": the long version over the top half of the board, 11, 14, 9 … 13, 6,
+// with D, S (outer), T, S (inner) on every number: 44 fields.
+export const WALK_ARC_NUMBERS = [11, 14, 9, 12, 5, 20, 1, 18, 4, 13, 6];
+export const WALK_ARC_FIELDS = WALK_ARC_NUMBERS.flatMap(n => [
+  { n, ring: 'D', m: 2, label: `D${n}` },
+  { n, ring: 'SO', m: 1, label: `S${n}` },
+  { n, ring: 'T', m: 3, label: `T${n}` },
+  { n, ring: 'SI', m: 1, label: `S${n}` },
+]);
+export const walkFields = (s) => {
+  if (s && s.arc) return WALK_ARC_FIELDS;
+  return s && s.reverse ? WALK_FIELDS_REV : WALK_FIELDS;
+};
+export const walkField = (s, p) => {
+  const fields = walkFields(s);
+  return fields[Math.min(s.progress[p] || 0, fields.length - 1)];
+};
 const RING_TEXT = { D: 'double', SO: 'ydre single', T: 'triple', SI: 'indre single', OB: 'ydre bull', BULL: 'bullseye' };
 export const walkFieldText = (f) => `${f.label} · ${RING_TEXT[f.ring]}`;
 
@@ -94,7 +109,7 @@ export function applyGameDart(s, p, t, m) {
   if (s.game === 'walk') {
     // The dart is entered as the field itself (HIT) or a miss.
     const f = walkField(s, p);
-    if (t === f.n && m === f.m && s.progress[p] < WALK_FIELDS.length) {
+    if (t === f.n && m === f.m && s.progress[p] < walkFields(s).length) {
       s.progress[p] += 1;
       s.points[p] = s.progress[p];
       res.marked = 1;
@@ -131,7 +146,7 @@ export function gameWinnerAfterDart(s, p) {
     return -1;
   }
   if (s.game === 'atc') return s.progress[p] >= ATC_SEQUENCE.length ? p : -1;
-  if (s.game === 'walk') return s.progress[p] >= WALK_FIELDS.length ? p : -1;
+  if (s.game === 'walk') return s.progress[p] >= walkFields(s).length ? p : -1;
   return -1;
 }
 
@@ -219,8 +234,8 @@ export function gameStatRows(s, freshStats) {
   }
   if (s.game === 'walk') {
     return [
-      { label: 'Nået til', values: per((st, i) => (s.progress[i] >= WALK_FIELDS.length ? 'I mål' : walkField(s, i).label)) },
-      { label: 'Felter', values: per((st, i) => `${s.progress[i]}/${WALK_FIELDS.length}`) },
+      { label: 'Nået til', values: per((st, i) => (s.progress[i] >= walkFields(s).length ? 'I mål' : walkField(s, i).label)) },
+      { label: 'Felter', values: per((st, i) => `${s.progress[i]}/${walkFields(s).length}`) },
       { label: 'Træfprocent', values: per(st => pct(st.marks, st.darts)) },
       { label: 'Pile', values: per(st => st.darts) },
     ];

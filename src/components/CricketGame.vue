@@ -1354,6 +1354,7 @@ button:disabled {
 }
 
 .turn-tag {
+  white-space: nowrap;
   align-self: flex-start;
   background: var(--c);
   color: var(--on-accent);

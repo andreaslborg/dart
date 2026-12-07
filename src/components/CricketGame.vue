@@ -116,20 +116,31 @@
               <span class="b-legs">{{ ranks[i] }}. plads</span>
             </span>
           </div>
-          <div v-for="(t, ti) in targets" :key="'r' + t" class="b-row" :class="{ dead: isDead(t), next: isNextForTurn(t) }" role="row">
-            <span class="b-num" role="rowheader">{{ targetName(t) }}</span>
-            <span
-              v-for="(p, i) in g.players" :key="'c' + t + i" role="cell"
-              class="b-cell" :class="{ active: i === g.turn && g.phase === 'play' && !g.legOver, recent: recentHit(i, t) }" :style="{ '--c': colors[i] }"
-              :aria-label="`${p.name}: ${markText(g.marks[i][ti])}`"
-            >
-              <svg v-if="g.marks[i][ti] >= 1" class="mark" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 18L18 6" />
-                <path v-if="g.marks[i][ti] >= 2" d="M6 6l12 12" />
-                <circle v-if="g.marks[i][ti] >= 3" cx="12" cy="12" r="10" />
-              </svg>
-            </span>
-          </div>
+          <template v-if="!skiveView">
+            <div v-for="(t, ti) in targets" :key="'r' + t" class="b-row" :class="{ dead: isDead(t), next: isNextForTurn(t) }" role="row">
+              <span class="b-num" role="rowheader">{{ targetName(t) }}</span>
+              <span
+                v-for="(p, i) in g.players" :key="'c' + t + i" role="cell"
+                class="b-cell" :class="{ active: i === g.turn && g.phase === 'play' && !g.legOver, recent: recentHit(i, t) }" :style="{ '--c': colors[i] }"
+                :aria-label="`${p.name}: ${markText(g.marks[i][ti])}`"
+              >
+                <svg v-if="g.marks[i][ti] >= 1" class="mark" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 18L18 6" />
+                  <path v-if="g.marks[i][ti] >= 2" d="M6 6l12 12" />
+                  <circle v-if="g.marks[i][ti] >= 3" cx="12" cy="12" r="10" />
+                </svg>
+              </span>
+            </div>
+          </template>
+        </div>
+        <CricketDartboard
+          v-if="g.game === 'cricket' && skiveView"
+          :players="g.players" :marks="g.marks" :colors="colors" :turn="g.turn"
+          :next-target="strictNext" :recent="recentHit"
+        />
+        <div v-if="g.game === 'cricket'" class="view-toggle lock-hide" role="group" aria-label="Visning">
+          <button type="button" :class="{ selected: !skiveView }" @click="local.cricketView = 'table'">Tabel</button>
+          <button type="button" :class="{ selected: skiveView }" @click="local.cricketView = 'board'">Skive</button>
         </div>
 
         <!-- Shanghai: points per round -->
@@ -264,6 +275,7 @@ import { local, buzz } from '@/settings';
 import LockButton from '@/components/LockButton.vue';
 import WalkBoard from '@/components/WalkBoard.vue';
 import WalkArcBoard from '@/components/WalkArcBoard.vue';
+import CricketDartboard from '@/components/CricketDartboard.vue';
 import {
   TARGETS, targetName, dartLabel, freshStats, freshLeg, applyDart, legWinner, targetAllowed, deadFor, nextStrict,
   standing, fmtMpr, botTarget, dartToCricket, cricketLevel, isCut,
@@ -283,7 +295,7 @@ const plain = (o) => JSON.parse(JSON.stringify(o));
 
 export default {
   name: 'CricketGame',
-  components: { LockButton, WalkBoard, WalkArcBoard },
+  components: { LockButton, WalkBoard, WalkArcBoard, CricketDartboard },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -458,6 +470,13 @@ export default {
     const isDead = (t) => g.value.marks.length > 0 && deadFor(g.value.marks, t);
     const isNextForTurn = (t) => g.value.order === 'strict' && g.value.phase === 'play' && !g.value.legOver
       && g.value.marks.length > 0 && nextStrict(g.value.marks, g.value.turn) === t;
+    // Cricket shown as a table of marks or on a dartboard (a setting).
+    const skiveView = computed(() => local.cricketView === 'board');
+    const strictNext = computed(() => {
+      const s = g.value;
+      if (s.game !== 'cricket' || s.order !== 'strict' || s.phase !== 'play' || s.legOver || !s.marks.length) return null;
+      return nextStrict(s.marks, s.turn);
+    });
     const markText = (m) => (m >= 3 ? 'lukket' : m === 2 ? '2 markeringer' : m === 1 ? '1 markering' : 'ingen');
     // The previous completed visit (the current one is shown in the turn card).
     const lastShown = computed(() => {
@@ -817,7 +836,7 @@ export default {
     });
 
     return {
-      g, isCutGame, pageTitle, aimText, quick, enterQuick, shanghaiRows, roundScore, shanghaiNumber, numLabel, atcSeq, atcStatus, walkTotal, walkLabelOf, walkFields,
+      g, local, skiveView, strictNext, isCutGame, pageTitle, aimText, quick, enterQuick, shanghaiRows, roundScore, shanghaiNumber, numLabel, atcSeq, atcStatus, walkTotal, walkLabelOf, walkFields,
       backLink, colors, mySeat, mult, flash, bullLabel, bullRes, targets, inGame, modeLabel, ranks, canInput, turnTag, waitText,
       lastVisitText, lastShown, recentHit, visitPoints, isMe, rise, riseShown, statRows, canUndo,
       beginPlay, canBull, bullVisible, setBull, bullRethrow, leave,
@@ -2166,5 +2185,31 @@ button:disabled {
 
 .quick-pad .key.m3 {
   background: color-mix(in srgb, var(--accent) 22%, var(--key));
+}
+
+.view-toggle {
+  display: flex;
+  align-self: center;
+  gap: 2px;
+  margin-top: -4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.view-toggle button {
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.view-toggle button.selected {
+  background: var(--key);
+  color: var(--text);
 }
 </style>

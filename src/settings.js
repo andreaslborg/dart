@@ -16,6 +16,7 @@ const localDefaults = {
   voice: false, // speak scores into the microphone
   voiceLang: 'en', // 'en' | 'da'
   layout: 'h2h', // 'h2h' (side by side) | 'focus' (own score big, opponent small)
+  cricketView: 'table', // 'table' (rows of marks) | 'board' (marks drawn on a dartboard)
 };
 
 export const sharedDefaults = {

@@ -224,6 +224,7 @@ html.game-locked .q-row {
   html.game-locked .cricket .lv-dart, html.game-locked .cricket .lv-none { height: 22px; }
   html.game-locked .cricket .turn-aim { display: none; }
   html.game-locked .cricket .walk-board svg { max-height: 27vh; }
+  html.game-locked .cricket .cricket-dartboard svg { max-height: 25vh; }
   html.game-locked .cricket .wl { padding-top: 3px; padding-bottom: 3px; }
   html.game-locked .cricket .lock-col { gap: 6px; }
   html.game-locked .cricket .sl-target,

@@ -41,6 +41,15 @@
           </div>
 
           <div class="row stack">
+            <span class="row-label">Cricket-visning</span>
+            <div class="segmented">
+              <button type="button" :class="{ selected: local.cricketView !== 'board' }" @click="local.cricketView = 'table'">Tabel</button>
+              <button type="button" :class="{ selected: local.cricketView === 'board' }" @click="local.cricketView = 'board'">Skive</button>
+            </div>
+            <p class="help">{{ local.cricketView === 'board' ? 'Markeringerne tegnes på en dartskive: hver spiller har sin bane i hvert tal, der fyldes op, til tallet er lukket.' : 'Markeringerne står i en tabel med et tal pr. række.' }} Kan også skiftes under Cricket-tavlen.</p>
+          </div>
+
+          <div class="row stack">
             <span class="row-label">Tema</span>
             <div class="segmented three">
               <button type="button" :class="{ selected: local.theme === 'system' }" @click="local.theme = 'system'">Automatisk</button>

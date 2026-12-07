@@ -349,7 +349,7 @@ export default {
           p1Legs: m.players.p1.legs || 0,
           p2Legs: m.players.p2.legs || 0,
           saved: true,
-          game: { shanghai: 'SHANGHAI', atc: 'AROUND THE CLOCK' }[m.game] || (m.variant === 'standard' ? 'CRICKET' : 'CUT-THROAT'),
+          game: { shanghai: 'SHANGHAI', atc: 'AROUND THE CLOCK', walk: '11 TIL 6' }[m.game] || (m.variant === 'standard' ? 'CRICKET' : 'CUT-THROAT'),
           endedAt: m.updatedAt || m.startedAt || 0,
         } : null;
       }, () => {});

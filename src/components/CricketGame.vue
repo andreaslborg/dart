@@ -155,6 +155,19 @@
           <p class="sh-note">{{ g.round > g.rounds ? 'Omkamp: lige på point, der spilles videre' : `${g.rounds} runder · single, double og triple i samme runde = Shanghai` }}</p>
         </div>
 
+        <!-- 11 til 6: the board with every player's field -->
+        <template v-else-if="g.game === 'walk'">
+          <WalkBoard :players="g.players" :progress="g.progress" :colors="colors" :turn="g.turn" :active="g.phase === 'play' && !g.legOver" />
+          <div class="walk-legend" :class="{ many: g.players.length > 2 }">
+            <span v-for="(p, i) in g.players" :key="'wl' + i" class="wl" :class="{ active: i === g.turn && g.phase === 'play' && !g.legOver }" :style="{ '--c': colors[i] }">
+              <span class="dot" aria-hidden="true"></span>
+              <span class="wl-name">{{ p.name }}</span>
+              <span class="wl-field">{{ g.progress[i] >= walkTotal ? 'I MÅL' : walkLabelOf(i) }}</span>
+              <span class="wl-count">{{ g.progress[i] }}/{{ walkTotal }}</span>
+            </span>
+          </div>
+        </template>
+
         <!-- Around the Clock: progress per player -->
         <div v-else class="atc-board" aria-label="Around the Clock">
           <div
@@ -178,7 +191,7 @@
         <!-- Dart input -->
         <template v-if="g.phase === 'play'">
           <p v-if="waitText" class="wait-text" aria-live="polite">{{ waitText }}</p>
-          <div v-if="g.game !== 'cricket'" class="keypad targets-pad quick-pad">
+          <div v-if="g.game !== 'cricket'" class="keypad targets-pad quick-pad" :class="{ two: g.game === 'walk' }">
             <button
               v-for="k in quick" :key="'q' + k.label" type="button" class="key" :class="{ ['m' + k.m]: true }"
               :disabled="!canInput" @click="enterQuick(k)"
@@ -242,12 +255,13 @@ import { reactive, ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getDatabase, ref as firebaseRef, set, onValue } from 'firebase/database';
 import confetti from 'canvas-confetti';
-import { LEVELS, throwDart, throwBull } from '@/ai/dartBot';
+import { LEVELS, throwDart, throwBull, R_TREBLE_IN } from '@/ai/dartBot';
 import { BULL_LABEL, dartToBull } from '@/bullsUp';
 import { resolveBullMulti, turnLabel, SIDE_COLORS } from '@/localGame';
 import { showConfirm } from '@/dialog';
 import { local, buzz } from '@/settings';
 import LockButton from '@/components/LockButton.vue';
+import WalkBoard from '@/components/WalkBoard.vue';
 import {
   TARGETS, targetName, dartLabel, freshStats, freshLeg, applyDart, legWinner, targetAllowed, deadFor, nextStrict,
   standing, fmtMpr, botTarget, dartToCricket, cricketLevel, isCut,
@@ -255,6 +269,7 @@ import {
 import {
   GAME_TITLES, ATC_SEQUENCE, atcStatus, shanghaiNumber, numLabel, currentNumber, freshGameLeg, applyGameDart,
   gameWinnerAfterDart, shanghaiRoundWinner, gameStanding, gameBotAim, dartToHit, quickKeys, gameStatRows,
+  WALK_FIELDS, walkField, walkFieldText, walkDartToHit,
 } from '@/games';
 import {
   blankGame, normalize, buildCricketGame, loadLocal, saveLocal, originOf, autoOpen, ONLINE_PATH,
@@ -266,7 +281,7 @@ const plain = (o) => JSON.parse(JSON.stringify(o));
 
 export default {
   name: 'CricketGame',
-  components: { LockButton },
+  components: { LockButton, WalkBoard },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -376,13 +391,24 @@ export default {
     // Shanghai / Around the Clock: the number to throw at and its buttons.
     const atcSeq = ATC_SEQUENCE;
     const target = computed(() => (g.value.players.length ? currentNumber(g.value, g.value.turn) : null));
-    const quick = computed(() => (target.value ? quickKeys(target.value) : []));
+    const quick = computed(() => {
+      const s = g.value;
+      if (s.game === 'walk') {
+        if (!s.players.length) return [];
+        const f = walkField(s, s.turn);
+        return [{ t: f.n, m: f.m, label: `RAMT ${f.label}` }];
+      }
+      return target.value ? quickKeys(target.value) : [];
+    });
+    const walkTotal = WALK_FIELDS.length;
+    const walkLabelOf = (i) => walkField(g.value, i).label;
     const aimText = computed(() => {
       const s = g.value;
       if (s.game === 'shanghai') {
         const n = shanghaiNumber(s.round);
         return s.round > s.rounds ? `Omkamp · kast på ${numLabel(n)}` : `Runde ${s.round} af ${s.rounds} · kast på ${numLabel(n)}`;
       }
+      if (s.game === 'walk') return `Kast på ${walkFieldText(walkField(s, s.turn))}`;
       if (s.game === 'atc' && target.value === 25) {
         return (s.bullHits[s.turn] || 0) >= 1 ? 'Bull: én 25 mere eller bullseye' : 'Bull: 2× 25 eller 1 bullseye';
       }
@@ -487,7 +513,8 @@ export default {
       const s = g.value;
       if (s.mode !== 'local' || s.phase !== 'play' || s.legOver) return;
       clearTimeout(flashTimer);
-      const sub = s.game === 'atc' ? `Kast på ${numLabel(currentNumber(s, s.turn))}` : `${s.points[s.turn]} point`;
+      const sub = s.game === 'atc' ? `Kast på ${numLabel(currentNumber(s, s.turn))}`
+        : s.game === 'walk' ? `Kast på ${walkField(s, s.turn).label}` : `${s.points[s.turn]} point`;
       flash.value = { label: turnLabel(s.players[s.turn].name), color: colors[s.turn], sub };
       flashTimer = setTimeout(() => { flash.value = null; }, 1100);
     };
@@ -690,7 +717,10 @@ export default {
       const s = g.value;
       if (s.mode !== 'ai' || s.phase !== 'play' || s.legOver || !isBotTurn.value || botBusy.value) return;
       botBusy.value = true;
-      const level = cricketLevel(LEVELS[s.level] || LEVELS.pub);
+      const base = LEVELS[s.level] || LEVELS.pub;
+      // 11 til 6 is about the exact ring, so the bot uses its real precision there
+      // (with a milder double penalty); the other games use the cricket spread.
+      const level = s.game === 'walk' ? { ...base, doubleFactor: Math.min(1.3, base.doubleFactor || 1) } : cricketLevel(base);
       const step = () => {
         const cur = g.value;
         if (cur.mode !== 'ai' || cur.phase !== 'play' || cur.legOver || !isBotTurn.value) {
@@ -699,7 +729,10 @@ export default {
         }
         const a = cur.game === 'cricket' ? botTarget(cur, cur.turn) : gameBotAim(cur, cur.turn);
         const dart = throwDart({ ring: a.ring, n: a.t, value: 0 }, level);
-        const hit = cur.game === 'cricket' ? dartToCricket(dart) : dartToHit(dart);
+        let hit;
+        if (cur.game === 'cricket') hit = dartToCricket(dart);
+        else if (cur.game === 'walk') hit = walkDartToHit(dart, walkField(cur, cur.turn), R_TREBLE_IN);
+        else hit = dartToHit(dart);
         const turnBefore = cur.turn;
         throwOne(hit.t, hit.m);
         if (cur.turn === turnBefore && !cur.legOver && cur.phase === 'play') {
@@ -773,7 +806,7 @@ export default {
     });
 
     return {
-      g, isCutGame, pageTitle, aimText, quick, enterQuick, shanghaiRows, roundScore, shanghaiNumber, numLabel, atcSeq, atcStatus,
+      g, isCutGame, pageTitle, aimText, quick, enterQuick, shanghaiRows, roundScore, shanghaiNumber, numLabel, atcSeq, atcStatus, walkTotal, walkLabelOf,
       backLink, colors, mySeat, mult, flash, bullLabel, bullRes, targets, inGame, modeLabel, ranks, canInput, turnTag, waitText,
       lastVisitText, lastShown, recentHit, visitPoints, isMe, rise, riseShown, statRows, canUndo,
       beginPlay, canBull, bullVisible, setBull, bullRethrow, leave,
@@ -2055,6 +2088,68 @@ button:disabled {
 .atc-step.cur {
   box-shadow: inset 0 0 0 2px var(--c);
   color: var(--text);
+}
+
+.quick-pad.two {
+  grid-template-columns: 2fr 1fr;
+}
+
+.quick-pad.two .key:not(.miss) {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 24px;
+}
+
+.walk-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.wl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: inset 3px 0 0 var(--c);
+}
+
+.wl.active {
+  background: color-mix(in srgb, var(--c) 16%, var(--surface));
+}
+
+.wl .dot {
+  width: 8px;
+  height: 8px;
+  flex-basis: 8px;
+}
+
+.wl-name {
+  min-width: 0;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 13px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wl-field {
+  margin-left: auto;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 18px;
+  color: var(--c);
+}
+
+.wl-count {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .quick-pad .key.m3 {

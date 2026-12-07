@@ -12,8 +12,25 @@
 // finished with two 25s or one bullseye (50); first to do it wins. With "skip", a
 // double moves you 2 numbers on and a triple 3 (you can't skip past the bull).
 
-export const GAME_TITLES = { cricket: 'CRICKET', shanghai: 'SHANGHAI', atc: 'AROUND THE CLOCK' };
-export const GAME_NAMES = { cricket: 'Cricket', cutthroat: 'Cut-throat', shanghai: 'Shanghai', atc: 'Around the Clock' };
+// 11 til 6: walk over the top half of the board, from 11 round to 6. On every
+// number you hit the double, the outer single, the treble and the inner single,
+// in that order (D11, S11, T11, S11, D14 …). You only tap HIT or MISS for each
+// dart; the first to finish the inner single of 6 wins.
+
+export const GAME_TITLES = { cricket: 'CRICKET', shanghai: 'SHANGHAI', atc: 'AROUND THE CLOCK', walk: '11 TIL 6' };
+export const GAME_NAMES = { cricket: 'Cricket', cutthroat: 'Cut-throat', shanghai: 'Shanghai', atc: 'Around the Clock', walk: '11 til 6' };
+
+export const WALK_NUMBERS = [11, 14, 9, 12, 5, 20, 1, 18, 4, 13, 6];
+// ring: D, SO (outer single), T, SI (inner single); m: the multiplier shown on the dart chip.
+export const WALK_FIELDS = WALK_NUMBERS.flatMap(n => [
+  { n, ring: 'D', m: 2, label: `D${n}` },
+  { n, ring: 'SO', m: 1, label: `S${n}` },
+  { n, ring: 'T', m: 3, label: `T${n}` },
+  { n, ring: 'SI', m: 1, label: `S${n}` },
+]);
+export const walkField = (s, p) => WALK_FIELDS[Math.min(s.progress[p] || 0, WALK_FIELDS.length - 1)];
+const RING_TEXT = { D: 'double', SO: 'ydre single', T: 'triple', SI: 'indre single' };
+export const walkFieldText = (f) => `${f.label} · ${RING_TEXT[f.ring]}`;
 
 // The number a Shanghai round is played on (after 20 rounds: the bull).
 export const shanghaiNumber = (round) => (round <= 20 ? round : 25);
@@ -24,6 +41,9 @@ export const numLabel = (t) => (t === 25 ? 'BULL' : String(t));
 export function freshGameLeg(game, n) {
   if (game === 'shanghai') {
     return { round: 1, points: Array.from({ length: n }, () => 0), roundScores: Array.from({ length: n }, () => ({})) };
+  }
+  if (game === 'walk') {
+    return { progress: Array.from({ length: n }, () => 0), points: Array.from({ length: n }, () => 0) };
   }
   if (game === 'atc') {
     return {
@@ -39,6 +59,7 @@ export function freshGameLeg(game, n) {
 export function currentNumber(s, p) {
   if (s.game === 'shanghai') return shanghaiNumber(s.round);
   if (s.game === 'atc') return atcTarget(s, p);
+  if (s.game === 'walk') return walkField(s, p).n;
   return null;
 }
 
@@ -57,6 +78,16 @@ export function applyGameDart(s, p, t, m) {
       Object.assign(res, { marked: 1, gave: pts, to: [p] });
     } else {
       s.roundScores[p][key] = before; // marks the round as thrown
+    }
+    return res;
+  }
+  if (s.game === 'walk') {
+    // The dart is entered as the field itself (HIT) or a miss.
+    const f = walkField(s, p);
+    if (t === f.n && m === f.m && s.progress[p] < WALK_FIELDS.length) {
+      s.progress[p] += 1;
+      s.points[p] = s.progress[p];
+      res.marked = 1;
     }
     return res;
   }
@@ -90,6 +121,7 @@ export function gameWinnerAfterDart(s, p) {
     return -1;
   }
   if (s.game === 'atc') return s.progress[p] >= ATC_SEQUENCE.length ? p : -1;
+  if (s.game === 'walk') return s.progress[p] >= WALK_FIELDS.length ? p : -1;
   return -1;
 }
 
@@ -106,7 +138,7 @@ export function shanghaiRoundWinner(s, legStarter) {
 
 // 1 = best. Shanghai: most points. Around the Clock: furthest along.
 export function gameStanding(s) {
-  const val = (i) => (s.game === 'atc' ? s.progress[i] : s.points[i]);
+  const val = (i) => (s.game === 'atc' || s.game === 'walk' ? s.progress[i] : s.points[i]);
   const n = s.players.length;
   const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => val(b) - val(a));
   const rank = new Array(n);
@@ -120,6 +152,10 @@ export function gameStanding(s) {
 // Where the bot aims: the treble of the number (bull: the middle). In plain
 // Around the Clock every hit counts the same, so it aims for the fat single.
 export function gameBotAim(s, p) {
+  if (s.game === 'walk') {
+    const f = walkField(s, p);
+    return { t: f.n, ring: { D: 'D', SO: 'S', T: 'T', SI: 'SI' }[f.ring] };
+  }
   const n = currentNumber(s, p);
   if (n === 25) return { t: 25, ring: 'SB' };
   if (s.game === 'atc' && !s.skip) return { t: n, ring: 'S' };
@@ -132,6 +168,15 @@ export function dartToHit(dart) {
   if (dart.ring === 'SB') return { t: 25, m: 1 };
   const m = { S: 1, D: 2, T: 3 }[dart.ring] || 0;
   return m ? { t: dart.n, m } : { t: 0, m: 0 };
+}
+
+// 11 til 6: did a simulated dart land in the field the bot aimed at?
+export function walkDartToHit(dart, f, rTrebleIn) {
+  if (dart.n !== f.n) return { t: 0, m: 0 };
+  const inner = dart.ring === 'S' && dart.dist < rTrebleIn;
+  const ok = (f.ring === 'D' && dart.ring === 'D') || (f.ring === 'T' && dart.ring === 'T')
+    || (f.ring === 'SO' && dart.ring === 'S' && !inner) || (f.ring === 'SI' && inner);
+  return ok ? { t: f.n, m: f.m } : { t: 0, m: 0 };
 }
 
 // The input buttons for the current number.
@@ -157,6 +202,14 @@ export function gameStatRows(s, freshStats) {
       { label: 'Point pr. runde', values: per(st => (st.visits ? (st.given / st.visits).toFixed(1) : '–')) },
       { label: 'Træfprocent', values: per(st => pct(st.marks, st.darts)) },
       { label: 'Triples', values: per(st => st.triples) },
+      { label: 'Pile', values: per(st => st.darts) },
+    ];
+  }
+  if (s.game === 'walk') {
+    return [
+      { label: 'Nået til', values: per((st, i) => (s.progress[i] >= WALK_FIELDS.length ? 'I mål' : walkField(s, i).label)) },
+      { label: 'Felter', values: per((st, i) => `${s.progress[i]}/${WALK_FIELDS.length}`) },
+      { label: 'Træfprocent', values: per(st => pct(st.marks, st.darts)) },
       { label: 'Pile', values: per(st => st.darts) },
     ];
   }

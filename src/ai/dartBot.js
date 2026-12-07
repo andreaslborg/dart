@@ -8,12 +8,12 @@
 // ---------------------------------------------------------------- board ----
 
 // Standard board dimensions in mm (radius from centre).
-const R_BULL = 6.35;
-const R_OUTER_BULL = 15.9;
-const R_TREBLE_IN = 99;
-const R_TREBLE_OUT = 107;
-const R_DOUBLE_IN = 162;
-const R_DOUBLE_OUT = 170;
+export const R_BULL = 6.35;
+export const R_OUTER_BULL = 15.9;
+export const R_TREBLE_IN = 99;
+export const R_TREBLE_OUT = 107;
+export const R_DOUBLE_IN = 162;
+export const R_DOUBLE_OUT = 170;
 
 // Clockwise from the top.
 export const SEGMENTS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
@@ -31,6 +31,7 @@ function aimPoint(target) {
     T: (R_TREBLE_IN + R_TREBLE_OUT) / 2,
     D: (R_DOUBLE_IN + R_DOUBLE_OUT) / 2,
     S: (R_TREBLE_OUT + R_DOUBLE_IN) / 2, // the big outer single
+    SI: (R_OUTER_BULL + R_TREBLE_IN) / 2, // the inner single, between bull and treble
   }[target.ring];
   const a = (segmentAngle(target.n) * Math.PI) / 180;
   return { x: r * Math.cos(a), y: r * Math.sin(a) };

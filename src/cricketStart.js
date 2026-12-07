@@ -49,7 +49,7 @@ export function normalize(raw) {
 export function buildCricketGame(cfg) {
   const players = cfg.players.map(p => (p.bot ? { name: p.name, bot: p.bot } : { name: p.name }));
   const n = players.length;
-  const game = ['shanghai', 'atc'].includes(cfg.game) ? cfg.game : 'cricket';
+  const game = ['shanghai', 'atc', 'walk'].includes(cfg.game) ? cfg.game : 'cricket';
   const g = {
     ...blankGame(),
     game,

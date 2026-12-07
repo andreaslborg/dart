@@ -20,7 +20,8 @@
           <template v-if="m.key === 'cricket'"><path d="M5 5l14 14M19 5L5 19" /><circle cx="12" cy="12" r="9" /></template>
           <template v-else-if="m.key === 'cutthroat'"><path d="M5 5l14 14M19 5L5 19" /><path d="M3 12h3M18 12h3" /></template>
           <template v-else-if="m.key === 'shanghai'"><path d="M6 20V8M12 20V4M18 20v-8" /></template>
-          <template v-else><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></template>
+          <template v-else-if="m.key === 'atc'"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></template>
+          <template v-else><path d="M3 17a9 9 0 0 1 18 0" /><path d="M7 17a5 5 0 0 1 10 0" /><circle cx="12" cy="17" r="1.5" /></template>
         </svg>
         <span class="gp-text">
           <span class="gp-name">{{ m.name }}</span>
@@ -71,6 +72,7 @@ export default {
       { key: 'cutthroat', name: 'Cut-throat', desc: 'Giv point væk, færrest vinder' },
       { key: 'shanghai', name: 'Shanghai', desc: 'Runde 1 på 1, runde 2 på 2 …' },
       { key: 'atc', name: 'Around the Clock', desc: '1 til 20 i rækkefølge, slut på bull' },
+      { key: 'walk', name: '11 til 6', desc: 'D, S, T, S på hvert tal over skiven' },
     ];
     const options = computed(() => OPTIONS[props.game] || null);
     const currentOption = computed(() => {

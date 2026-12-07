@@ -1,7 +1,7 @@
 <template>
   <figure class="walk-board" :aria-label="summary">
-    <svg viewBox="-200 -204 400 244" role="img" :aria-label="summary">
-      <!-- board -->
+    <svg viewBox="-200 -78 400 156" role="img" :aria-label="summary">
+      <!-- board (a band across the middle) -->
       <g class="board-base">
         <template v-for="(n, k) in segments" :key="'seg' + n">
           <path
@@ -10,9 +10,13 @@
             class="field" :class="[ring.cls, (k % 2 ? 'odd' : 'even'), { off: !onPath(n) }]"
           />
         </template>
-        <circle r="30" class="bull-outer" />
-        <circle r="14" class="bull-inner" />
+        <path :d="halfRing('L')" class="field ring-ob" />
+        <path :d="halfRing('R')" class="field ring-ob" />
+        <circle :r="rBull" class="field ring-bull" />
       </g>
+
+      <!-- the line from 11 to 6 -->
+      <line x1="-172" y1="0" x2="172" y2="0" class="route" />
 
       <!-- the trail of the player whose turn it is -->
       <path
@@ -29,13 +33,9 @@
         :style="{ '--c': colors[i] }"
       />
 
-      <!-- numbers -->
-      <text
-        v-for="(n, k) in segments" :key="'num' + n"
-        :x="pt(188, k).x" :y="pt(188, k).y + 5"
-        class="num" :class="{ on: onPath(n), start: n === 11, end: n === 6 }"
-        text-anchor="middle"
-      >{{ n }}</text>
+      <!-- the two ends -->
+      <text x="-188" y="-58" class="num" text-anchor="middle">11</text>
+      <text x="188" y="-58" class="num" text-anchor="middle">6</text>
 
       <!-- markers -->
       <g
@@ -53,20 +53,27 @@
 <script>
 import { computed } from 'vue';
 import { SEGMENTS } from '@/ai/dartBot';
-import { WALK_FIELDS, WALK_NUMBERS } from '@/games';
+import { WALK_FIELDS } from '@/games';
 
-// Display radii: the thin double and treble rings are drawn wider than on a real
-// board so the fields are easy to see and to tell apart.
+// Display radii: the thin double and treble rings and the bull are drawn wider
+// than on a real board so the fields are easy to see and to tell apart.
+const R_BULL = 13;
+const R_OUTER_BULL = 32;
 const RINGS = [
   { key: 'D', r1: 152, r2: 172, cls: 'ring-d' },
   { key: 'SO', r1: 112, r2: 152, cls: 'ring-s' },
   { key: 'T', r1: 92, r2: 112, cls: 'ring-t' },
-  { key: 'SI', r1: 30, r2: 92, cls: 'ring-s' },
+  { key: 'SI', r1: R_OUTER_BULL, r2: 92, cls: 'ring-s' },
 ];
 const R = Object.fromEntries(RINGS.map(r => [r.key, r]));
 const rad = (deg) => (deg * Math.PI) / 180;
-// SVG angle of a segment's centre: 20 at the top, clockwise.
+// SVG angle of a segment's centre: 20 at the top, clockwise (11 on the left, 6 on the right).
 const centre = (k) => -90 + k * 18;
+const p2 = (r, a) => `${(r * Math.cos(rad(a))).toFixed(2)} ${(r * Math.sin(rad(a))).toFixed(2)}`;
+const arcBand = (r1, r2, a1, a2) => {
+  const large = a2 - a1 > 180 ? 1 : 0;
+  return `M ${p2(r2, a1)} A ${r2} ${r2} 0 ${large} 1 ${p2(r2, a2)} L ${p2(r1, a2)} A ${r1} ${r1} 0 ${large} 0 ${p2(r1, a1)} Z`;
+};
 
 export default {
   name: 'WalkBoard',
@@ -79,24 +86,29 @@ export default {
     active: { type: Boolean, default: true },
   },
   setup(props) {
-    const pt = (r, k, off = 0) => {
-      const a = rad(centre(k) + off);
-      return { x: +(r * Math.cos(a)).toFixed(2), y: +(r * Math.sin(a)).toFixed(2) };
+    const sector = (r1, r2, k) => arcBand(r1, r2, centre(k) - 9, centre(k) + 9);
+    // The outer bull in two halves: L faces 11, R faces 6.
+    const halfRing = (side) => (side === 'L' ? arcBand(R_BULL, R_OUTER_BULL, 90, 270) : arcBand(R_BULL, R_OUTER_BULL, -90, 90));
+    const bullPath = `M ${-R_BULL} 0 A ${R_BULL} ${R_BULL} 0 1 1 ${R_BULL} 0 A ${R_BULL} ${R_BULL} 0 1 1 ${-R_BULL} 0 Z`;
+    const fieldPath = (f) => {
+      if (f.ring === 'OB') return halfRing(f.side);
+      if (f.ring === 'BULL') return bullPath;
+      return sector(R[f.ring].r1, R[f.ring].r2, SEGMENTS.indexOf(f.n));
     };
-    const sector = (r1, r2, k) => {
-      const a1 = centre(k) - 9;
-      const a2 = centre(k) + 9;
-      const p = (r, a) => `${(r * Math.cos(rad(a))).toFixed(2)} ${(r * Math.sin(rad(a))).toFixed(2)}`;
-      return `M ${p(r2, a1)} A ${r2} ${r2} 0 0 1 ${p(r2, a2)} L ${p(r1, a2)} A ${r1} ${r1} 0 0 0 ${p(r1, a1)} Z`;
+    // The middle of a field, on the line across the board.
+    const fieldX = (f) => {
+      if (f.ring === 'BULL') return 0;
+      const sign = f.n === 11 || (f.ring === 'OB' && f.side === 'L') ? -1 : 1;
+      if (f.ring === 'OB') return sign * ((R_BULL + R_OUTER_BULL) / 2);
+      return sign * ((R[f.ring].r1 + R[f.ring].r2) / 2);
     };
-    const fieldPath = (f) => sector(R[f.ring].r1, R[f.ring].r2, SEGMENTS.indexOf(f.n));
-    const onPath = (n) => WALK_NUMBERS.includes(n);
+    const onPath = (n) => n === 11 || n === 6;
     const finished = (i) => (props.progress[i] || 0) >= props.fields.length;
     const fieldOf = (i) => props.fields[Math.min(props.progress[i] || 0, props.fields.length - 1)];
     const trail = computed(() => props.fields.slice(0, Math.min(props.progress[props.turn] || 0, props.fields.length)));
     const initial = (i) => ((props.players[i] && props.players[i].name) || '?').trim().charAt(0).toUpperCase() || '?';
 
-    // One marker per player in the middle of their field; players on the same field sit side by side.
+    // One marker per player in the middle of their field; players on the same field stack up and down.
     const markers = computed(() => {
       const groups = new Map();
       props.players.forEach((p, i) => {
@@ -106,18 +118,11 @@ export default {
       const out = [];
       groups.forEach((list, key) => {
         list.forEach((i, j) => {
-          const off = (j - (list.length - 1) / 2);
-          if (key === 'done') {
-            out.push({ i, x: off * 24, y: 0 }); // finished: on the bull
-            return;
-          }
-          const f = props.fields[Number(key)];
-          const ring = R[f.ring];
-          const mid = (ring.r1 + ring.r2) / 2;
-          const k = SEGMENTS.indexOf(f.n);
-          // Spread along the ring for wide fields, outwards for the narrow ones.
-          const p = f.ring === 'SI' || f.ring === 'SO' ? pt(mid + off * 22, k) : pt(mid, k, off * 7);
-          out.push({ i, ...p });
+          const y = (j - (list.length - 1) / 2) * 24;
+          // Finished players stand just past the end of the line.
+          const f = key === 'done' ? props.fields[props.fields.length - 1] : props.fields[Number(key)];
+          const x = key === 'done' ? Math.sign(fieldX(f)) * 186 : fieldX(f);
+          out.push({ i, x, y });
         });
       });
       return out;
@@ -127,7 +132,9 @@ export default {
       ? `${p.name} er i mål`
       : `${p.name} er på ${fieldOf(i).label}`)).join(', '));
 
-    return { segments: SEGMENTS, rings: RINGS, sector, fieldPath, onPath, finished, fieldOf, trail, markers, initial, pt, summary };
+    return {
+      segments: SEGMENTS, rings: RINGS, rBull: R_BULL, sector, halfRing, fieldPath, onPath, finished, fieldOf, trail, markers, initial, summary,
+    };
   },
 };
 </script>
@@ -135,7 +142,7 @@ export default {
 <style scoped>
 .walk-board {
   margin: 0;
-  padding: 6px 4px 2px;
+  padding: 6px 4px;
   border-radius: 14px;
   background: var(--surface);
 }
@@ -144,7 +151,6 @@ svg {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 46vh;
   margin: 0 auto;
 }
 
@@ -156,28 +162,25 @@ svg {
 .field.ring-s.even { fill: var(--key); }
 .field.ring-s.odd { fill: var(--key2); }
 .field.ring-d.even,
-.field.ring-t.even { fill: color-mix(in srgb, var(--danger) 45%, var(--key)); }
+.field.ring-t.even,
+.field.ring-bull { fill: color-mix(in srgb, var(--danger) 45%, var(--key)); }
 .field.ring-d.odd,
-.field.ring-t.odd { fill: color-mix(in srgb, #2e9c5a 45%, var(--key)); }
+.field.ring-t.odd,
+.field.ring-ob { fill: color-mix(in srgb, #2e9c5a 45%, var(--key)); }
 
 .field.off {
-  opacity: 0.28;
+  opacity: 0.25;
 }
 
-.bull-outer {
-  fill: color-mix(in srgb, #2e9c5a 45%, var(--key));
-  stroke: var(--bg);
-  opacity: 0.5;
-}
-
-.bull-inner {
-  fill: color-mix(in srgb, var(--danger) 45%, var(--key));
-  stroke: var(--bg);
-  opacity: 0.5;
+.route {
+  stroke: var(--text);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 5;
+  opacity: 0.35;
 }
 
 .trail {
-  opacity: 0.38;
+  opacity: 0.4;
   pointer-events: none;
 }
 
@@ -200,18 +203,8 @@ svg {
 
 .num {
   font-family: var(--display);
-  font-weight: 700;
-  font-size: 15px;
-  fill: var(--faint);
-}
-
-.num.on {
-  fill: var(--text);
-  font-size: 17px;
-}
-
-.num.start,
-.num.end {
+  font-weight: 800;
+  font-size: 18px;
   fill: var(--accent);
 }
 

@@ -12,28 +12,34 @@
 // finished with two 25s or one bullseye (50); first to do it wins. With "skip", a
 // double moves you 2 numbers on and a triple 3 (you can't skip past the bull).
 
-// 11 til 6: walk over the top half of the board, from 11 round to 6. On every
-// number you hit the double, the outer single, the treble and the inner single,
-// in that order (D11, S11, T11, S11, D14 …). You only tap HIT or MISS for each
-// dart; the first to finish the inner single of 6 wins.
+// 11 til 6: a straight line across the board, from double 11 through the bull to
+// double 6: D11, S11 (outer), T11, S11 (inner), 25, 50, 25, S6 (inner), T6, S6 (outer),
+// D6. You only tap HIT or MISS for each dart; the first to the end wins. It can be
+// played the other way too (D6 … D11).
 
 export const GAME_TITLES = { cricket: 'CRICKET', shanghai: 'SHANGHAI', atc: 'AROUND THE CLOCK', walk: '11 TIL 6' };
 export const GAME_NAMES = { cricket: 'Cricket', cutthroat: 'Cut-throat', shanghai: 'Shanghai', atc: 'Around the Clock', walk: '11 til 6' };
 
-export const WALK_NUMBERS = [11, 14, 9, 12, 5, 20, 1, 18, 4, 13, 6];
-// ring: D, SO (outer single), T, SI (inner single); m: the multiplier shown on the dart chip.
-const fieldsFor = (nums) => nums.flatMap(n => [
-  { n, ring: 'D', m: 2, label: `D${n}` },
-  { n, ring: 'SO', m: 1, label: `S${n}` },
-  { n, ring: 'T', m: 3, label: `T${n}` },
-  { n, ring: 'SI', m: 1, label: `S${n}` },
-]);
-export const WALK_FIELDS = fieldsFor(WALK_NUMBERS);
-// The other way round: 6 to 11 (still D, S, T, S on every number).
-export const WALK_FIELDS_REV = fieldsFor([...WALK_NUMBERS].reverse());
+// ring: D, SO (outer single), T, SI (inner single), OB (outer bull, left or right half), BULL.
+// m: the multiplier the dart is entered with (shown on the dart chips).
+export const WALK_FIELDS = [
+  { n: 11, ring: 'D', m: 2, label: 'D11' },
+  { n: 11, ring: 'SO', m: 1, label: 'S11' },
+  { n: 11, ring: 'T', m: 3, label: 'T11' },
+  { n: 11, ring: 'SI', m: 1, label: 'S11' },
+  { n: 25, ring: 'OB', side: 'L', m: 1, label: '25' },
+  { n: 25, ring: 'BULL', m: 2, label: '50' },
+  { n: 25, ring: 'OB', side: 'R', m: 1, label: '25' },
+  { n: 6, ring: 'SI', m: 1, label: 'S6' },
+  { n: 6, ring: 'T', m: 3, label: 'T6' },
+  { n: 6, ring: 'SO', m: 1, label: 'S6' },
+  { n: 6, ring: 'D', m: 2, label: 'D6' },
+];
+// The other way round: D6 to D11.
+export const WALK_FIELDS_REV = [...WALK_FIELDS].reverse();
 export const walkFields = (s) => (s && s.reverse ? WALK_FIELDS_REV : WALK_FIELDS);
 export const walkField = (s, p) => walkFields(s)[Math.min(s.progress[p] || 0, WALK_FIELDS.length - 1)];
-const RING_TEXT = { D: 'double', SO: 'ydre single', T: 'triple', SI: 'indre single' };
+const RING_TEXT = { D: 'double', SO: 'ydre single', T: 'triple', SI: 'indre single', OB: 'ydre bull', BULL: 'bullseye' };
 export const walkFieldText = (f) => `${f.label} · ${RING_TEXT[f.ring]}`;
 
 // The number a Shanghai round is played on (after 20 rounds: the bull).
@@ -158,7 +164,7 @@ export function gameStanding(s) {
 export function gameBotAim(s, p) {
   if (s.game === 'walk') {
     const f = walkField(s, p);
-    return { t: f.n, ring: { D: 'D', SO: 'S', T: 'T', SI: 'SI' }[f.ring] };
+    return { t: f.n, ring: { D: 'D', SO: 'S', T: 'T', SI: 'SI', OB: 'SB', BULL: 'DB' }[f.ring] };
   }
   const n = currentNumber(s, p);
   if (n === 25) return { t: 25, ring: 'SB' };
@@ -176,6 +182,8 @@ export function dartToHit(dart) {
 
 // 11 til 6: did a simulated dart land in the field the bot aimed at?
 export function walkDartToHit(dart, f, rTrebleIn) {
+  if (f.ring === 'OB') return dart.ring === 'SB' ? { t: 25, m: 1 } : { t: 0, m: 0 };
+  if (f.ring === 'BULL') return dart.ring === 'DB' ? { t: 25, m: 2 } : { t: 0, m: 0 };
   if (dart.n !== f.n) return { t: 0, m: 0 };
   const inner = dart.ring === 'S' && dart.dist < rTrebleIn;
   const ok = (f.ring === 'D' && dart.ring === 'D') || (f.ring === 'T' && dart.ring === 'T')

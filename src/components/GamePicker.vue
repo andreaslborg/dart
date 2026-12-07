@@ -73,7 +73,7 @@ export default {
       { key: 'cutthroat', name: 'Cut-throat', desc: 'Giv point væk, færrest vinder' },
       { key: 'shanghai', name: 'Shanghai', desc: 'Runde 1 på 1, runde 2 på 2 …' },
       { key: 'atc', name: 'Around the Clock', desc: '1 til 20 i rækkefølge, slut på bull' },
-      { key: 'walk', name: '11 til 6', desc: 'D, S, T, S på hvert tal, begge veje' },
+      { key: 'walk', name: '11 til 6', desc: 'D11 → bull → D6 lige over skiven' },
     ];
     const options = computed(() => OPTIONS[props.game] || null);
     const currentOption = computed(() => {

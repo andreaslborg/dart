@@ -54,7 +54,7 @@ const OPTIONS = {
   atc: { label: 'VERSION', values: [{ key: 'plain', label: 'Tæller 1' }, { key: 'skip', label: 'Springer 2/3' }, { key: 'doubles', label: 'Kun doubles' }] },
 };
 OPTIONS.walk = { label: 'VERSION', values: [{ key: 'fwd', label: '11 → 6' }, { key: 'rev', label: '6 → 11' }, { key: 'arc', label: 'Rundt (44)' }] };
-OPTIONS.bobs = { label: 'SVÆRHED', values: [{ key: 'normal', label: 'Normal' }, { key: 'noout', label: 'Ingen udslagning' }, { key: 'half', label: 'Halv straf' }] };
+OPTIONS.bobs = { label: 'SVÆRHED', values: [{ key: 'normal', label: 'Normal' }, { key: 'noout', label: 'Alle runder' }, { key: 'half', label: 'Halv straf' }] };
 OPTIONS.cutthroat = OPTIONS.cricket;
 export default {
   name: 'GamePicker',

@@ -465,7 +465,7 @@ export default {
       const s = g.value;
       if (s.game === 'bobs') {
         if (s.round > BOBS_ROUNDS) return 'Lige på point: der kastes bull igen';
-        if (s.bobsMode === 'noout') return 'Ingen udslagning · alle 21 runder spilles · flest point vinder';
+        if (s.bobsMode === 'noout') return 'Alle runder · ingen ryger ud, alle 21 runder spilles · flest point vinder';
         if (s.bobsMode === 'half') return 'Halv straf · ingen double i en runde koster halv værdi · under 0 = ude';
         return 'Start på 27 · ingen double i en runde koster værdien · under 0 = ude';
       }

@@ -363,7 +363,7 @@ export default {
     const cricketModeLabel = (m) => {
       const mode = { local: 'Lokalt', ai: 'Mod AI', online: 'Online' }[m.mode] || 'Cricket';
       if (m.game === 'shanghai') return `Shanghai · ${mode} · ${m.rounds || 7} runder`;
-      if (m.game === 'bobs') return `Bob's 27 · ${mode}`;
+      if (m.game === 'bobs') return `Bob's 27 · ${mode}${{ noout: ' · ingen udslagning', half: ' · halv straf' }[m.bobsMode] || ''}`;
       if (m.game === 'walk') return `${m.arc ? '11 til 6 rundt' : (m.reverse ? '6 til 11' : '11 til 6')} · ${mode}`;
       if (m.game === 'atc') return `Around the Clock · ${mode}${m.doubles ? ' · kun doubles' : (m.skip ? ' · springer' : '')}`;
       const kind = m.variant === 'standard' ? 'Cricket' : 'Cut-throat';

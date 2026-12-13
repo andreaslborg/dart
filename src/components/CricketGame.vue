@@ -284,7 +284,7 @@ import {
 import {
   GAME_TITLES, ATC_SEQUENCE, atcStatus, shanghaiNumber, numLabel, currentNumber, freshGameLeg, applyGameDart,
   gameWinnerAfterDart, shanghaiRoundWinner, gameStanding, gameBotAim, dartToHit, quickKeys, gameStatRows,
-  walkField, walkFields, bobsLabel, bobsValue, bobsVisitEnd, bobsNextTurn, BOBS_ROUNDS, walkFieldText, walkDartToHit,
+  walkField, walkFields, bobsLabel, bobsValue, bobsPenalty, bobsVisitEnd, bobsNextTurn, BOBS_ROUNDS, walkFieldText, walkDartToHit,
 } from '@/games';
 import {
   blankGame, normalize, buildCricketGame, loadLocal, saveLocal, originOf, autoOpen, ONLINE_PATH,
@@ -437,7 +437,7 @@ export default {
       if (s.game === 'walk') return `Kast på ${walkFieldText(walkField(s, s.turn))}`;
       if (s.game === 'bobs') {
         const r = Math.min(s.round, BOBS_ROUNDS);
-        return `${s.round > BOBS_ROUNDS ? 'Omkamp' : `Runde ${r} af ${BOBS_ROUNDS}`} · ${bobsLabel(s.round)} giver ${bobsValue(s.round)}, ingen træffer koster ${bobsValue(s.round)}`;
+        return `${s.round > BOBS_ROUNDS ? 'Omkamp' : `Runde ${r} af ${BOBS_ROUNDS}`} · ${bobsLabel(s.round)} giver ${bobsValue(s.round)}, ingen træffer koster ${bobsPenalty(s)}`;
       }
       if (s.game === 'atc' && s.doubles && target.value) return target.value === 25 ? 'Kast på bullseye' : `Kast på D${target.value}`;
       if (s.game === 'atc' && target.value === 25) {
@@ -464,7 +464,10 @@ export default {
     const shNote = computed(() => {
       const s = g.value;
       if (s.game === 'bobs') {
-        return s.round > BOBS_ROUNDS ? 'Lige på point: der kastes bull igen' : 'Start på 27 · ingen double i en runde koster værdien · under 0 = ude';
+        if (s.round > BOBS_ROUNDS) return 'Lige på point: der kastes bull igen';
+        if (s.bobsMode === 'noout') return 'Ingen udslagning · alle 21 runder spilles · flest point vinder';
+        if (s.bobsMode === 'half') return 'Halv straf · ingen double i en runde koster halv værdi · under 0 = ude';
+        return 'Start på 27 · ingen double i en runde koster værdien · under 0 = ude';
       }
       return s.round > s.rounds ? 'Omkamp: lige på point, der spilles videre' : `${s.rounds} runder · single, double og triple i samme runde = Shanghai`;
     });
@@ -594,6 +597,7 @@ export default {
         startedAt: s.startedAt, updatedAt: Date.now(), mode: s.mode, variant: s.variant, order: s.order, legsToWin: s.legsToWin, players,
       };
       if (s.mode === 'ai') record.level = s.level;
+      if (s.game === 'bobs') record.bobsMode = s.bobsMode;
       if (s.game === 'shanghai' || s.game === 'bobs') {
         record.rounds = s.rounds;
         s.players.forEach((p, i) => { players[`p${i + 1}`].points = s.points[i]; });
@@ -823,7 +827,7 @@ export default {
     const rematch = () => {
       const s = g.value;
       stopTimers();
-      const option = { shanghai: String(s.rounds), atc: s.doubles ? 'doubles' : (s.skip ? 'skip' : 'plain'), walk: s.arc ? 'arc' : (s.reverse ? 'rev' : 'fwd') }[s.game] || s.order;
+      const option = { bobs: s.bobsMode, shanghai: String(s.rounds), atc: s.doubles ? 'doubles' : (s.skip ? 'skip' : 'plain'), walk: s.arc ? 'arc' : (s.reverse ? 'rev' : 'fwd') }[s.game] || s.order;
       const fresh = buildCricketGame({
         game: s.game, mode: s.mode, variant: s.variant, players: s.players, order: option, legsToWin: s.legsToWin, level: s.level, start: s.start,
       });

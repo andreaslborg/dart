@@ -14,7 +14,7 @@ export const STORE_KEY = 'borgdart_cricket_v1';
 export const ONLINE_PATH = 'scores/cricket';
 
 export const blankGame = () => ({
-  game: 'cricket', round: 1, rounds: 7, skip: false, doubles: false, reverse: false, arc: false, out: [], progress: [], bullHits: [], roundScores: [],
+  game: 'cricket', round: 1, rounds: 7, skip: false, doubles: false, bobsMode: 'normal', reverse: false, arc: false, out: [], progress: [], bullHits: [], roundScores: [],
   mode: 'local', phase: 'setup', variant: 'cut', order: 'free', legsToWin: 2, legNo: 1, level: 'pub', start: 'bull',
   players: [], legs: [], marks: [], points: [], stats: [], turn: 0, firstStarter: 0,
   visit: [], prev: null, lastVisits: [], legOver: false, lastLegWinner: 0, undo: [], matchId: null, startedAt: null,
@@ -57,6 +57,7 @@ export function buildCricketGame(cfg) {
     // Shanghai: 7 or 20 rounds; Around the Clock: doubles/triples skip ahead. Both come from the picker's option.
     rounds: game === 'bobs' ? 21 : (cfg.order === '20' ? 20 : 7),
     doubles: cfg.order === 'doubles', // Around the Clock on doubles only
+    bobsMode: ['noout', 'half'].includes(cfg.order) ? cfg.order : 'normal', // Bob's 27: easier versions
     skip: cfg.order === 'skip',
     reverse: cfg.order === 'rev', // 11 til 6 walked from 6 to 11
     arc: cfg.order === 'arc', // 11 til 6 the long way round the top of the board

@@ -29,6 +29,10 @@ export const BOBS_ROUNDS = 21; // D1-D20 and the bull
 export const bobsNumber = (round) => (round <= 20 ? round : 25);
 export const bobsValue = (round) => (round <= 20 ? round * 2 : 50);
 export const bobsLabel = (round) => (round <= 20 ? `D${round}` : 'BULL');
+// Easier versions: 'noout' = you can't go out (play all rounds, below 0 is fine);
+// 'half' = a round without a hit costs only half the double's value.
+export const bobsPenalty = (s) => (s.bobsMode === 'half' ? bobsValue(s.round) / 2 : bobsValue(s.round));
+export const bobsCanGoOut = (s) => s.bobsMode !== 'noout';
 
 // ring: D, SO (outer single), T, SI (inner single), OB (outer bull, left or right half), BULL.
 // m: the multiplier the dart is entered with (shown on the dart chips).
@@ -207,10 +211,10 @@ export function shanghaiRoundWinner(s, legStarter) {
 export function bobsVisitEnd(s, p, legStarter) {
   const key = `r${s.round}`;
   if (!s.visit.some(d => d.marked)) {
-    const val = bobsValue(s.round);
+    const val = bobsPenalty(s);
     s.points[p] -= val;
     s.roundScores[p][key] = -val;
-    if (s.points[p] < 0) s.out[p] = true;
+    if (s.points[p] < 0 && bobsCanGoOut(s)) s.out[p] = true;
   }
   const n = s.players.length;
   const alive = s.players.map((x, i) => i).filter(i => !s.out[i]);

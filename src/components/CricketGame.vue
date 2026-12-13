@@ -144,7 +144,7 @@
         </div>
 
         <!-- Shanghai: points per round -->
-        <div v-else-if="g.game === 'shanghai'" class="board" :style="{ '--cols': g.players.length }" role="table" aria-label="Shanghai-tavle">
+        <div v-else-if="g.game === 'shanghai' || g.game === 'bobs'" class="board" :style="{ '--cols': g.players.length }" role="table" :aria-label="g.game === 'bobs' ? 'Bob\'s 27-tavle' : 'Shanghai-tavle'">
           <div class="b-row b-head" role="row">
             <span class="b-num" role="columnheader"></span>
             <span
@@ -153,17 +153,17 @@
             >
               <span class="b-pname"><span class="dot" aria-hidden="true"></span>{{ p.name }}</span>
               <span class="b-points"><span :key="'spv' + i + (riseShown[i] ? riseShown[i].key : '')" class="b-val" :class="{ bump: riseShown[i] }">{{ g.points[i] }}</span><transition name="rise"><span v-if="riseShown[i]" :key="riseShown[i].key" class="b-rise" :aria-label="`plus ${riseShown[i].amount}`">+{{ riseShown[i].amount }}</span></transition></span>
-              <span class="b-legs">{{ ranks[i] }}. plads</span>
+              <span class="b-legs">{{ g.game === 'bobs' && g.out[i] ? 'UDE' : `${ranks[i]}. plads` }}</span>
             </span>
           </div>
           <div v-for="r in shanghaiRows" :key="'sr' + r" class="b-row" :class="{ next: r === g.round && !g.legOver }" role="row">
-            <span class="b-num" role="rowheader">{{ numLabel(shanghaiNumber(r)) }}</span>
+            <span class="b-num" role="rowheader">{{ g.game === 'bobs' ? bobsLabel(r) : numLabel(shanghaiNumber(r)) }}</span>
             <span
               v-for="(p, i) in g.players" :key="'sc' + r + i" role="cell"
-              class="b-cell sh-cell" :class="{ active: i === g.turn && g.phase === 'play' && !g.legOver, zero: roundScore(i, r) === 0 }" :style="{ '--c': colors[i] }"
-            >{{ roundScore(i, r) === null ? '' : (roundScore(i, r) || '–') }}</span>
+              class="b-cell sh-cell" :class="{ active: i === g.turn && g.phase === 'play' && !g.legOver, zero: roundScore(i, r) === 0, minus: roundScore(i, r) < 0, out: g.game === 'bobs' && g.out[i] }" :style="{ '--c': colors[i] }"
+            >{{ cellText(i, r) }}</span>
           </div>
-          <p class="sh-note">{{ g.round > g.rounds ? 'Omkamp: lige på point, der spilles videre' : `${g.rounds} runder · single, double og triple i samme runde = Shanghai` }}</p>
+          <p class="sh-note">{{ shNote }}</p>
         </div>
 
         <!-- 11 til 6: the board with every player's field -->
@@ -197,13 +197,14 @@
               >{{ n === 25 ? 'B' : n }}</span>
             </div>
           </div>
-          <p class="sh-note">Ram 1 til 20 og slut på bull (2× 25 eller 1 bullseye){{ g.skip ? ' · double springer 2 frem, triple 3' : '' }}</p>
+          <p v-if="g.doubles" class="sh-note">Kun doubles: D1 til D20 og slut på bullseye</p>
+          <p v-else class="sh-note">Ram 1 til 20 og slut på bull (2× 25 eller 1 bullseye){{ g.skip ? ' · double springer 2 frem, triple 3' : '' }}</p>
         </div>
 
         <!-- Dart input -->
         <template v-if="g.phase === 'play'">
           <p v-if="waitText" class="wait-text" aria-live="polite">{{ waitText }}</p>
-          <div v-if="g.game !== 'cricket'" class="keypad targets-pad quick-pad" :class="{ two: g.game === 'walk' }">
+          <div v-if="g.game !== 'cricket'" class="keypad targets-pad quick-pad" :class="{ two: hitMissOnly }">
             <button
               v-for="k in quick" :key="'q' + k.label" type="button" class="key" :class="{ ['m' + k.m]: true }"
               :disabled="!canInput" @click="enterQuick(k)"
@@ -283,7 +284,7 @@ import {
 import {
   GAME_TITLES, ATC_SEQUENCE, atcStatus, shanghaiNumber, numLabel, currentNumber, freshGameLeg, applyGameDart,
   gameWinnerAfterDart, shanghaiRoundWinner, gameStanding, gameBotAim, dartToHit, quickKeys, gameStatRows,
-  walkField, walkFields, walkFieldText, walkDartToHit,
+  walkField, walkFields, bobsLabel, bobsValue, bobsVisitEnd, bobsNextTurn, BOBS_ROUNDS, walkFieldText, walkDartToHit,
 } from '@/games';
 import {
   blankGame, normalize, buildCricketGame, loadLocal, saveLocal, originOf, autoOpen, ONLINE_PATH,
@@ -410,8 +411,14 @@ export default {
     // Shanghai / Around the Clock: the number to throw at and its buttons.
     const atcSeq = ATC_SEQUENCE;
     const target = computed(() => (g.value.players.length ? currentNumber(g.value, g.value.turn) : null));
+    // Games where you only tap HIT or MISS.
+    const hitMissOnly = computed(() => ['walk', 'bobs'].includes(g.value.game) || (g.value.game === 'atc' && g.value.doubles));
     const quick = computed(() => {
       const s = g.value;
+      if (s.game === 'bobs' || (s.game === 'atc' && s.doubles)) {
+        if (!target.value) return [];
+        return [{ t: target.value, m: 2, label: target.value === 25 ? 'RAMT BULL' : `RAMT D${target.value}` }];
+      }
       if (s.game === 'walk') {
         if (!s.players.length) return [];
         const f = walkField(s, s.turn);
@@ -428,6 +435,11 @@ export default {
         return s.round > s.rounds ? `Omkamp · kast på ${numLabel(n)}` : `Runde ${s.round} af ${s.rounds} · kast på ${numLabel(n)}`;
       }
       if (s.game === 'walk') return `Kast på ${walkFieldText(walkField(s, s.turn))}`;
+      if (s.game === 'bobs') {
+        const r = Math.min(s.round, BOBS_ROUNDS);
+        return `${s.round > BOBS_ROUNDS ? 'Omkamp' : `Runde ${r} af ${BOBS_ROUNDS}`} · ${bobsLabel(s.round)} giver ${bobsValue(s.round)}, ingen træffer koster ${bobsValue(s.round)}`;
+      }
+      if (s.game === 'atc' && s.doubles && target.value) return target.value === 25 ? 'Kast på bullseye' : `Kast på D${target.value}`;
       if (s.game === 'atc' && target.value === 25) {
         return (s.bullHits[s.turn] || 0) >= 1 ? 'Bull: én 25 mere eller bullseye' : 'Bull: 2× 25 eller 1 bullseye';
       }
@@ -442,6 +454,19 @@ export default {
       const out = [];
       for (let r = start; r <= Math.min(total, start + 6); r++) out.push(r);
       return out;
+    });
+    const cellText = (i, r) => {
+      const v = roundScore(i, r);
+      if (v === null) return '';
+      if (g.value.game === 'bobs') return v > 0 ? `+${v}` : (v < 0 ? String(v) : '–');
+      return v || '–';
+    };
+    const shNote = computed(() => {
+      const s = g.value;
+      if (s.game === 'bobs') {
+        return s.round > BOBS_ROUNDS ? 'Lige på point: der kastes bull igen' : 'Start på 27 · ingen double i en runde koster værdien · under 0 = ude';
+      }
+      return s.round > s.rounds ? 'Omkamp: lige på point, der spilles videre' : `${s.rounds} runder · single, double og triple i samme runde = Shanghai`;
     });
     const roundScore = (i, r) => {
       const v = (g.value.roundScores[i] || {})[`r${r}`];
@@ -569,11 +594,14 @@ export default {
         startedAt: s.startedAt, updatedAt: Date.now(), mode: s.mode, variant: s.variant, order: s.order, legsToWin: s.legsToWin, players,
       };
       if (s.mode === 'ai') record.level = s.level;
-      if (s.game === 'shanghai') {
+      if (s.game === 'shanghai' || s.game === 'bobs') {
         record.rounds = s.rounds;
         s.players.forEach((p, i) => { players[`p${i + 1}`].points = s.points[i]; });
       }
-      if (s.game === 'atc') record.skip = s.skip;
+      if (s.game === 'atc') {
+        record.skip = s.skip;
+        record.doubles = s.doubles;
+      }
       if (s.game === 'walk') {
         record.reverse = s.reverse;
         record.arc = s.arc;
@@ -586,7 +614,7 @@ export default {
       const s = g.value;
       return JSON.stringify({
         by: s.turn, marks: s.marks, points: s.points, turn: s.turn, visit: s.visit, prev: s.prev, lastVisits: s.lastVisits, stats: s.stats,
-        round: s.round, progress: s.progress, bullHits: s.bullHits, roundScores: s.roundScores,
+        round: s.round, progress: s.progress, bullHits: s.bullHits, roundScores: s.roundScores, out: s.out,
       });
     };
 
@@ -596,9 +624,16 @@ export default {
       s.prev = { p: s.turn, darts: s.visit.slice(), gave: s.visit.reduce((a, d) => a + (d.gave || 0), 0) };
       s.lastVisits[s.turn] = s.visit.slice();
       s.visit = [];
-      s.turn = (s.turn + 1) % s.players.length;
-      // Shanghai: everyone has thrown this round.
+      const was = s.turn;
+      // Bob's 27 skips players who are out.
+      s.turn = s.game === 'bobs' ? bobsNextTurn(s, s.turn) : (s.turn + 1) % s.players.length;
+      // Shanghai / Bob's 27: everyone has thrown this round.
       if (s.game === 'shanghai' && s.turn === legStarter()) s.round += 1;
+      if (s.game === 'bobs') {
+        const n = s.players.length;
+        const pos = (i) => (i - legStarter() + n) % n;
+        if (pos(s.turn) <= pos(was)) s.round += 1;
+      }
       mult.value = 1;
       showFlash();
     };
@@ -649,7 +684,9 @@ export default {
     // After a full visit: Shanghai may be decided at the end of the last round.
     const endOrFinishVisit = () => {
       const s = g.value;
-      const rw = s.game === 'shanghai' ? shanghaiRoundWinner(s, legStarter()) : -1;
+      let rw = -1;
+      if (s.game === 'shanghai') rw = shanghaiRoundWinner(s, legStarter());
+      if (s.game === 'bobs') rw = bobsVisitEnd(s, s.turn, legStarter());
       if (rw >= 0) finishLeg(rw);
       else endVisit();
     };
@@ -698,7 +735,7 @@ export default {
       Object.assign(g.value, {
         marks: o.marks, points: o.points, turn: o.turn, visit: o.visit || [], prev: o.prev || null, stats: o.stats,
         lastVisits: o.lastVisits || g.value.players.map(() => []),
-        round: o.round || 1, progress: o.progress || g.value.progress, bullHits: o.bullHits || g.value.bullHits, roundScores: o.roundScores || g.value.roundScores,
+        round: o.round || 1, progress: o.progress || g.value.progress, bullHits: o.bullHits || g.value.bullHits, out: o.out || g.value.out, roundScores: o.roundScores || g.value.roundScores,
       });
     };
 
@@ -750,7 +787,8 @@ export default {
       const base = LEVELS[s.level] || LEVELS.pub;
       // 11 til 6 is about the exact ring, so the bot uses its real precision there
       // (with a milder double penalty); the other games use the cricket spread.
-      const level = s.game === 'walk' ? { ...base, doubleFactor: Math.min(1.3, base.doubleFactor || 1) } : cricketLevel(base);
+      const precise = s.game === 'walk' || s.game === 'bobs' || (s.game === 'atc' && s.doubles);
+      const level = precise ? { ...base, doubleFactor: Math.min(1.3, base.doubleFactor || 1) } : cricketLevel(base);
       const step = () => {
         const cur = g.value;
         if (cur.mode !== 'ai' || cur.phase !== 'play' || cur.legOver || !isBotTurn.value) {
@@ -785,7 +823,7 @@ export default {
     const rematch = () => {
       const s = g.value;
       stopTimers();
-      const option = { shanghai: String(s.rounds), atc: s.skip ? 'skip' : 'plain', walk: s.arc ? 'arc' : (s.reverse ? 'rev' : 'fwd') }[s.game] || s.order;
+      const option = { shanghai: String(s.rounds), atc: s.doubles ? 'doubles' : (s.skip ? 'skip' : 'plain'), walk: s.arc ? 'arc' : (s.reverse ? 'rev' : 'fwd') }[s.game] || s.order;
       const fresh = buildCricketGame({
         game: s.game, mode: s.mode, variant: s.variant, players: s.players, order: option, legsToWin: s.legsToWin, level: s.level, start: s.start,
       });
@@ -836,7 +874,7 @@ export default {
     });
 
     return {
-      g, local, skiveView, strictNext, isCutGame, pageTitle, aimText, quick, enterQuick, shanghaiRows, roundScore, shanghaiNumber, numLabel, atcSeq, atcStatus, walkTotal, walkLabelOf, walkFields,
+      g, local, skiveView, hitMissOnly, cellText, shNote, bobsLabel, strictNext, isCutGame, pageTitle, aimText, quick, enterQuick, shanghaiRows, roundScore, shanghaiNumber, numLabel, atcSeq, atcStatus, walkTotal, walkLabelOf, walkFields,
       backLink, colors, mySeat, mult, flash, bullLabel, bullRes, targets, inGame, modeLabel, ranks, canInput, turnTag, waitText,
       lastVisitText, lastShown, recentHit, visitPoints, isMe, rise, riseShown, statRows, canUndo,
       beginPlay, canBull, bullVisible, setBull, bullRethrow, leave,
@@ -2039,6 +2077,14 @@ button:disabled {
   font-weight: 800;
   font-size: 18px;
   color: var(--text);
+}
+
+.sh-cell.minus {
+  color: var(--danger);
+}
+
+.sh-cell.out {
+  opacity: 0.45;
 }
 
 .sh-cell.zero {

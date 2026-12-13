@@ -17,8 +17,18 @@
 // D6. You only tap HIT or MISS for each dart; the first to the end wins. It can be
 // played the other way too (D6 … D11).
 
-export const GAME_TITLES = { cricket: 'CRICKET', shanghai: 'SHANGHAI', atc: 'AROUND THE CLOCK', walk: '11 TIL 6' };
-export const GAME_NAMES = { cricket: 'Cricket', cutthroat: 'Cut-throat', shanghai: 'Shanghai', atc: 'Around the Clock', walk: '11 til 6' };
+// Bob's 27: everyone starts on 27 and throws three darts per round at D1, D2 …
+// D20 and finally the bull. Every hit scores the double's value; a round without
+// a hit loses it. Below 0 you're out; the last player standing wins, otherwise
+// the highest score after the bull (a tie plays extra bull rounds).
+
+export const GAME_TITLES = { cricket: 'CRICKET', shanghai: 'SHANGHAI', atc: 'AROUND THE CLOCK', walk: '11 TIL 6', bobs: "BOB'S 27" };
+export const GAME_NAMES = { cricket: 'Cricket', cutthroat: 'Cut-throat', shanghai: 'Shanghai', atc: 'Around the Clock', walk: '11 til 6', bobs: "Bob's 27" };
+
+export const BOBS_ROUNDS = 21; // D1-D20 and the bull
+export const bobsNumber = (round) => (round <= 20 ? round : 25);
+export const bobsValue = (round) => (round <= 20 ? round * 2 : 50);
+export const bobsLabel = (round) => (round <= 20 ? `D${round}` : 'BULL');
 
 // ring: D, SO (outer single), T, SI (inner single), OB (outer bull, left or right half), BULL.
 // m: the multiplier the dart is entered with (shown on the dart chips).
@@ -67,6 +77,14 @@ export function freshGameLeg(game, n) {
   if (game === 'shanghai') {
     return { round: 1, points: Array.from({ length: n }, () => 0), roundScores: Array.from({ length: n }, () => ({})) };
   }
+  if (game === 'bobs') {
+    return {
+      round: 1,
+      points: Array.from({ length: n }, () => 27),
+      roundScores: Array.from({ length: n }, () => ({})),
+      out: Array.from({ length: n }, () => false),
+    };
+  }
   if (game === 'walk') {
     return { progress: Array.from({ length: n }, () => 0), points: Array.from({ length: n }, () => 0) };
   }
@@ -85,6 +103,7 @@ export function currentNumber(s, p) {
   if (s.game === 'shanghai') return shanghaiNumber(s.round);
   if (s.game === 'atc') return atcTarget(s, p);
   if (s.game === 'walk') return walkField(s, p).n;
+  if (s.game === 'bobs') return bobsNumber(s.round);
   return null;
 }
 
@@ -106,6 +125,19 @@ export function applyGameDart(s, p, t, m) {
     }
     return res;
   }
+  if (s.game === 'bobs') {
+    const key = `r${s.round}`;
+    const before = s.roundScores[p][key] || 0;
+    if (t === n && m === 2) {
+      const pts = bobsValue(s.round);
+      s.points[p] += pts;
+      s.roundScores[p][key] = before + pts;
+      Object.assign(res, { marked: 1, gave: pts, to: [p] });
+    } else {
+      s.roundScores[p][key] = before;
+    }
+    return res;
+  }
   if (s.game === 'walk') {
     // The dart is entered as the field itself (HIT) or a miss.
     const f = walkField(s, p);
@@ -117,6 +149,15 @@ export function applyGameDart(s, p, t, m) {
     return res;
   }
   if (s.game === 'atc') {
+    // "Kun doubles": only the double counts, one number at a time, and the bullseye finishes.
+    if (s.doubles) {
+      if (t === n && m === 2) {
+        s.progress[p] += 1;
+        s.points[p] = s.progress[p];
+        res.marked = 1;
+      }
+      return res;
+    }
     if (t === n && m) {
       const last = ATC_SEQUENCE.length - 1;
       const step = s.skip && t !== 25 ? m : 1;
@@ -161,9 +202,47 @@ export function shanghaiRoundWinner(s, legStarter) {
   return leaders.length === 1 ? leaders[0] : -1;
 }
 
-// 1 = best. Shanghai: most points. Around the Clock: furthest along.
+// Bob's 27 after a visit: a round without a hit loses the double's value, and
+// below 0 you're out. Returns the winner when the leg is decided, else -1.
+export function bobsVisitEnd(s, p, legStarter) {
+  const key = `r${s.round}`;
+  if (!s.visit.some(d => d.marked)) {
+    const val = bobsValue(s.round);
+    s.points[p] -= val;
+    s.roundScores[p][key] = -val;
+    if (s.points[p] < 0) s.out[p] = true;
+  }
+  const n = s.players.length;
+  const alive = s.players.map((x, i) => i).filter(i => !s.out[i]);
+  if (n > 1 && alive.length === 1) return alive[0];
+  if (!alive.length) return p;
+  // Is this the last player of the round?
+  const pos = (i) => (i - legStarter + n) % n;
+  const next = bobsNextTurn(s, p);
+  if (pos(next) > pos(p) || s.round < BOBS_ROUNDS) return -1;
+  const top = Math.max(...alive.map(i => s.points[i]));
+  const leaders = alive.filter(i => s.points[i] === top);
+  return leaders.length === 1 ? leaders[0] : -1;
+}
+
+// The next player still in the game.
+export function bobsNextTurn(s, p) {
+  const n = s.players.length;
+  for (let k = 1; k <= n; k++) {
+    const i = (p + k) % n;
+    if (!s.out[i]) return i;
+  }
+  return p;
+}
+
+// 1 = best. Shanghai / Bob's 27: most points (Bob's 27: players who are out come last).
+// Around the Clock / 11 til 6: furthest along.
 export function gameStanding(s) {
-  const val = (i) => (s.game === 'atc' || s.game === 'walk' ? s.progress[i] : s.points[i]);
+  const val = (i) => {
+    if (s.game === 'atc' || s.game === 'walk') return s.progress[i];
+    if (s.game === 'bobs' && s.out[i]) return -10000 + s.round;
+    return s.points[i];
+  };
   const n = s.players.length;
   const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => val(b) - val(a));
   const rank = new Array(n);
@@ -177,6 +256,10 @@ export function gameStanding(s) {
 // Where the bot aims: the treble of the number (bull: the middle). In plain
 // Around the Clock every hit counts the same, so it aims for the fat single.
 export function gameBotAim(s, p) {
+  if (s.game === 'bobs' || (s.game === 'atc' && s.doubles)) {
+    const n = currentNumber(s, p);
+    return n === 25 ? { t: 25, ring: 'DB' } : { t: n, ring: 'D' };
+  }
   if (s.game === 'walk') {
     const f = walkField(s, p);
     return { t: f.n, ring: { D: 'D', SO: 'S', T: 'T', SI: 'SI', OB: 'SB', BULL: 'DB' }[f.ring] };
@@ -216,6 +299,7 @@ export function quickKeys(n) {
 export function atcStatus(s, i) {
   if (s.progress[i] >= ATC_SEQUENCE.length) return 'I mål';
   const t = atcTarget(s, i);
+  if (s.doubles) return t === 25 ? 'BULL' : `D${t}`;
   if (t === 25 && (s.bullHits || [])[i] >= 1) return 'BULL ½';
   return numLabel(t);
 }
@@ -229,6 +313,14 @@ export function gameStatRows(s, freshStats) {
       { label: 'Point pr. runde', values: per(st => (st.visits ? (st.given / st.visits).toFixed(1) : '–')) },
       { label: 'Træfprocent', values: per(st => pct(st.marks, st.darts)) },
       { label: 'Triples', values: per(st => st.triples) },
+      { label: 'Pile', values: per(st => st.darts) },
+    ];
+  }
+  if (s.game === 'bobs') {
+    return [
+      { label: 'Status', values: per((st, i) => (s.out[i] ? 'Ude' : 'Med')) },
+      { label: 'Double-%', values: per(st => pct(st.marks, st.darts)) },
+      { label: 'Ramte doubles', values: per(st => st.marks) },
       { label: 'Pile', values: per(st => st.darts) },
     ];
   }

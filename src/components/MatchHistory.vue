@@ -315,12 +315,12 @@ export default {
     const rawCricket = ref(null);
     const fmtMpr = (marks, visits) => (visits ? (marks / visits).toFixed(2) : '–');
     // Shanghai and Around the Clock are stored here too (field `game`).
-    const familyOf = (m) => (['shanghai', 'atc', 'walk'].includes(m.game) ? m.game : 'cricket');
-    const familyNames = { cricket: 'Cricket', shanghai: 'Shanghai', atc: 'Around the Clock', walk: '11 til 6' };
-    const familyStat = { cricket: 'MPR', shanghai: 'Pr. runde', atc: 'Træf', walk: 'Træf' };
+    const familyOf = (m) => (['shanghai', 'atc', 'walk', 'bobs'].includes(m.game) ? m.game : 'cricket');
+    const familyNames = { cricket: 'Cricket', shanghai: 'Shanghai', atc: 'Around the Clock', walk: '11 til 6', bobs: "Bob's 27" };
+    const familyStat = { cricket: 'MPR', shanghai: 'Pr. runde', atc: 'Træf', walk: 'Træf', bobs: 'Double-%' };
     const statFor = (fam, r) => {
       if (fam === 'shanghai') return r.visits ? (r.given / r.visits).toFixed(1) : '–';
-      if (fam === 'atc' || fam === 'walk') return r.darts ? `${Math.round((r.marks / r.darts) * 100)}%` : '–';
+      if (fam === 'atc' || fam === 'walk' || fam === 'bobs') return r.darts ? `${Math.round((r.marks / r.darts) * 100)}%` : '–';
       return fmtMpr(r.marks, r.visits);
     };
     const cricketMatches = computed(() => Object.entries(rawCricket.value || {})
@@ -338,7 +338,7 @@ export default {
       .filter(m => m.list.length)
       .sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0)));
     const otherGame = ref('cricket');
-    const otherFamilies = computed(() => ['cricket', 'shanghai', 'atc', 'walk'].filter(f => cricketMatches.value.some(m => familyOf(m) === f)));
+    const otherFamilies = computed(() => ['cricket', 'shanghai', 'atc', 'walk', 'bobs'].filter(f => cricketMatches.value.some(m => familyOf(m) === f)));
     const otherFamily = computed(() => (otherFamilies.value.includes(otherGame.value) ? otherGame.value : (otherFamilies.value[0] || 'cricket')));
     const familyMatches = computed(() => cricketMatches.value.filter(m => familyOf(m) === otherFamily.value));
     const cricketTable = computed(() => {
@@ -363,8 +363,9 @@ export default {
     const cricketModeLabel = (m) => {
       const mode = { local: 'Lokalt', ai: 'Mod AI', online: 'Online' }[m.mode] || 'Cricket';
       if (m.game === 'shanghai') return `Shanghai · ${mode} · ${m.rounds || 7} runder`;
+      if (m.game === 'bobs') return `Bob's 27 · ${mode}`;
       if (m.game === 'walk') return `${m.arc ? '11 til 6 rundt' : (m.reverse ? '6 til 11' : '11 til 6')} · ${mode}`;
-      if (m.game === 'atc') return `Around the Clock · ${mode}${m.skip ? ' · springer' : ''}`;
+      if (m.game === 'atc') return `Around the Clock · ${mode}${m.doubles ? ' · kun doubles' : (m.skip ? ' · springer' : '')}`;
       const kind = m.variant === 'standard' ? 'Cricket' : 'Cut-throat';
       return `${kind} · ${mode}${m.order === 'strict' ? ' · 20→15' : ''}`;
     };

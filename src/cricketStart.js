@@ -14,7 +14,7 @@ export const STORE_KEY = 'borgdart_cricket_v1';
 export const ONLINE_PATH = 'scores/cricket';
 
 export const blankGame = () => ({
-  game: 'cricket', round: 1, rounds: 7, skip: false, reverse: false, arc: false, progress: [], bullHits: [], roundScores: [],
+  game: 'cricket', round: 1, rounds: 7, skip: false, doubles: false, reverse: false, arc: false, out: [], progress: [], bullHits: [], roundScores: [],
   mode: 'local', phase: 'setup', variant: 'cut', order: 'free', legsToWin: 2, legNo: 1, level: 'pub', start: 'bull',
   players: [], legs: [], marks: [], points: [], stats: [], turn: 0, firstStarter: 0,
   visit: [], prev: null, lastVisits: [], legOver: false, lastLegWinner: 0, undo: [], matchId: null, startedAt: null,
@@ -39,6 +39,7 @@ export function normalize(raw) {
   g.undo = Object.values(g.undo || {});
   g.progress = arr(g.progress, 0);
   g.bullHits = arr(g.bullHits, 0);
+  g.out = arr(g.out, false);
   g.roundScores = arr(g.roundScores, () => ({})).map(r => ({ ...(r || {}) }));
   const b = g.bull || {};
   g.bull = { round: b.round || 1, results: arr(b.results, null), active: arr(b.active, false) };
@@ -49,12 +50,13 @@ export function normalize(raw) {
 export function buildCricketGame(cfg) {
   const players = cfg.players.map(p => (p.bot ? { name: p.name, bot: p.bot } : { name: p.name }));
   const n = players.length;
-  const game = ['shanghai', 'atc', 'walk'].includes(cfg.game) ? cfg.game : 'cricket';
+  const game = ['shanghai', 'atc', 'walk', 'bobs'].includes(cfg.game) ? cfg.game : 'cricket';
   const g = {
     ...blankGame(),
     game,
     // Shanghai: 7 or 20 rounds; Around the Clock: doubles/triples skip ahead. Both come from the picker's option.
-    rounds: cfg.order === '20' ? 20 : 7,
+    rounds: game === 'bobs' ? 21 : (cfg.order === '20' ? 20 : 7),
+    doubles: cfg.order === 'doubles', // Around the Clock on doubles only
     skip: cfg.order === 'skip',
     reverse: cfg.order === 'rev', // 11 til 6 walked from 6 to 11
     arc: cfg.order === 'arc', // 11 til 6 the long way round the top of the board

@@ -213,17 +213,6 @@ html.game-locked .q-row {
   html.game-locked .local.crowd .q-score { font-size: 20px; }
   html.game-locked .local.crowd .active-score { font-size: clamp(44px, 8vh, 64px); }
   html.game-locked .cricket .visit-dart { width: 40px; }
-  html.game-locked .cricket.crowd .b-cell { height: 17px; }
-  html.game-locked .cricket.crowd .mark { width: 16px; height: 16px; }
-  html.game-locked .cricket.crowd .b-num { font-size: 14px; line-height: 1; }
-  html.game-locked .cricket.crowd .b-points { font-size: 20px; }
-  html.game-locked .cricket.crowd .lv { padding-top: 2px; padding-bottom: 2px; }
-  html.game-locked .cricket.crowd .lv-dart,
-  html.game-locked .cricket.crowd .lv-none { height: 17px; font-size: 11px; }
-  html.game-locked .cricket.crowd .lv-name { font-size: 10px; }
-  html.game-locked .cricket.crowd .atc-board { gap: 3px; }
-  html.game-locked .cricket.crowd .atc-row { padding-top: 2px; padding-bottom: 2px; }
-  html.game-locked .cricket.crowd .atc-step { height: 13px; }
   html.game-locked .page-title { white-space: nowrap; font-size: 22px; }
   html.game-locked .ai .focus-card { padding-top: 10px; padding-bottom: 10px; }
   html.game-locked .ai .focus-score { font-size: clamp(56px, 11vh, 96px); }
@@ -265,6 +254,18 @@ html.game-locked .q-row {
   html.game-locked .cricket .last-visits.many .lv-dart { min-width: 0; flex: 1; height: 20px; padding: 0 2px; font-size: 12px; }
   html.game-locked .cricket .last-visits.many .lv-none { height: 20px; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   html.game-locked .cricket .actions button { height: 40px; }
+  /* 5-6 players: these come last so they win over the rules above. */
+  html.game-locked .cricket.crowd .board .b-row .b-cell { height: 17px; }
+  html.game-locked .cricket.crowd .board .b-row .b-num { font-size: 14px; line-height: 1; }
+  html.game-locked .cricket.crowd .board .mark { width: 16px; height: 16px; }
+  html.game-locked .cricket.crowd .board .b-points { font-size: 20px; }
+  html.game-locked .cricket.crowd .last-visits.many .lv { padding-top: 2px; padding-bottom: 2px; }
+  html.game-locked .cricket.crowd .last-visits.many .lv-dart,
+  html.game-locked .cricket.crowd .last-visits.many .lv-none { height: 17px; font-size: 11px; }
+  html.game-locked .cricket.crowd .last-visits.many .lv-name { font-size: 10px; }
+  html.game-locked .cricket.crowd .atc-board.many { gap: 3px; }
+  html.game-locked .cricket.crowd .atc-board.many .atc-row { padding-top: 2px; padding-bottom: 2px; }
+  html.game-locked .cricket.crowd .atc-board.many .atc-step { height: 13px; }
 }
 
 .boot {

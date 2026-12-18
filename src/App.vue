@@ -213,7 +213,8 @@ html.game-locked .q-row {
   html.game-locked .local.crowd .q-score { font-size: 20px; }
   html.game-locked .local.crowd .active-score { font-size: clamp(44px, 8vh, 64px); }
   html.game-locked .cricket .visit-dart { width: 40px; }
-  html.game-locked .cricket.crowd .b-cell { height: 19px; }
+  html.game-locked .cricket.crowd .b-cell { height: 17px; }
+  html.game-locked .cricket.crowd .mark { width: 16px; height: 16px; }
   html.game-locked .cricket.crowd .b-points { font-size: 20px; }
   html.game-locked .cricket.crowd .lv { padding-top: 2px; padding-bottom: 2px; }
   html.game-locked .cricket.crowd .lv-dart,

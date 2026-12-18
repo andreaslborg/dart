@@ -58,6 +58,8 @@ export default {
   --p2: #D9762E;
   --p3: #1FA39B;
   --p4: #C25BC4;
+  --p5: #C9A227;
+  --p6: #E0637A;
   --on-accent: #0E0F12;
   --gold: #FFB547;
   --on-gold: #0E0F12;
@@ -91,6 +93,8 @@ export default {
   --p2: #B8621F;
   --p3: #0A8F84;
   --p4: #A33FA8;
+  --p5: #8F7208;
+  --p6: #C4384F;
   --on-accent: #FFFFFF;
   --gold: #F2A93B;
   --on-gold: #14161B;
@@ -235,7 +239,7 @@ html.game-locked .q-row {
   html.game-locked .cricket .b-cell { height: 24px; }
   html.game-locked .cricket .mult button { height: 32px; }
   html.game-locked .cricket .last-visits.many ~ .board .b-cell { height: 23px; }
-  html.game-locked .cricket .last-visits.many { gap: 4px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html.game-locked .cricket .last-visits.many { gap: 4px; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
   html.game-locked .cricket .last-visits.many .lv { padding: 3px 4px 4px 6px; }
   html.game-locked .cricket .last-visits.many .lv-name { font-size: 11px; }
   html.game-locked .cricket .last-visits.many .lv-me,

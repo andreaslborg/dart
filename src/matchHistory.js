@@ -43,7 +43,7 @@ export const formatDate = (ts) => {
 };
 
 // All players in a match: p1, p2 and (for local games with friends) p3, p4.
-export const allPlayers = (m) => ['p1', 'p2', 'p3', 'p4'].map(k => m.players[k]).filter(Boolean);
+export const allPlayers = (m) => ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map(k => m.players[k]).filter(Boolean);
 // A plain one-against-one match (the only kind head-to-head looks at).
 export const isOneVsOne = (m) => !m.teams && allPlayers(m).length === 2;
 

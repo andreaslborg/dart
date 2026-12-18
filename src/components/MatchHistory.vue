@@ -325,7 +325,7 @@ export default {
     };
     const cricketMatches = computed(() => Object.entries(rawCricket.value || {})
       .map(([id, m]) => {
-        const ps = ['p1', 'p2', 'p3', 'p4'].map(k => (m.players || {})[k]).filter(Boolean);
+        const ps = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map(k => (m.players || {})[k]).filter(Boolean);
         const top = Math.max(0, ...ps.map(p => p.legs || 0));
         const leaders = ps.filter(p => (p.legs || 0) === top).length;
         const list = ps.map((p, i) => ({

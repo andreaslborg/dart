@@ -1,4 +1,4 @@
-// Game logic for "Lokalt mod venner": 2-4 players on one phone, optionally 2 vs 2.
+// Game logic for "Lokalt mod venner": 2-6 players on one phone, optionally 2 vs 2.
 //
 // A "side" is whoever owns a score: one player, or a team of two. Sides take
 // turns; inside a team the two players alternate. The starting side rotates
@@ -6,7 +6,7 @@
 
 import { BULL_RANK } from '@/bullsUp';
 
-export const SIDE_COLORS = ['var(--p1)', 'var(--p2)', 'var(--p3)', 'var(--p4)'];
+export const SIDE_COLORS = ['var(--p1)', 'var(--p2)', 'var(--p3)', 'var(--p4)', 'var(--p5)', 'var(--p6)'];
 
 // Build the sides from the player list. With teams: players 1+2 vs 3+4.
 export function makeSides(players, teams) {

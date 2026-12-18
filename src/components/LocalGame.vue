@@ -19,7 +19,7 @@
         <div class="field">
           <span class="field-label">Antal spillere</span>
           <div class="segmented">
-            <button v-for="n in [2, 3, 4]" :key="n" type="button" :class="{ selected: setup.count === n }" @click="setCount(n)">{{ n }}</button>
+            <button v-for="n in [2, 3, 4, 5, 6]" :key="n" type="button" :class="{ selected: setup.count === n }" @click="setCount(n)">{{ n }}</button>
           </div>
         </div>
 
@@ -81,7 +81,7 @@
 
       <!-- ===================== GAME ===================== -->
       <template v-else>
-        <!-- Bulls up for 2-4 sides -->
+        <!-- Bulls up for 2-6 sides -->
         <div v-if="g.phase === 'bull'" class="bull">
           <div class="bull-head">
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" fill="currentColor" /></svg>
@@ -265,7 +265,7 @@ export default {
 
     const setup = reactive({
       count: 3,
-      names: ['', '', '', ''],
+      names: ['', '', '', '', '', ''],
       teams: false,
       startScore: 501,
       legsToWin: 2,
@@ -274,6 +274,8 @@ export default {
       order: 'free',
       ...(saved && saved.setup ? saved.setup : {}),
     });
+    // Older saved setups only had room for 4 names.
+    while (setup.names.length < 6) setup.names.push('');
     if (!setup.names.some(Boolean) && local.name) setup.names[0] = local.name;
 
     const blankGame = () => ({
@@ -578,7 +580,7 @@ export default {
     const rematch = () => {
       Object.assign(setup, {
         count: g.players.length,
-        names: [...g.players.map(p => p.name), '', '', ''].slice(0, 4),
+        names: [...g.players.map(p => p.name), '', '', '', '', ''].slice(0, 6),
         teams: Boolean(g.teams),
         startScore: g.startScore,
         legsToWin: g.legsToWin,

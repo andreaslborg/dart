@@ -268,7 +268,7 @@ export default {
     const renameFrom = ref('');
     const renameTo = ref('');
     const renaming = ref(false);
-    const PLAYER_KEYS = ['p1', 'p2', 'p3', 'p4'];
+    const PLAYER_KEYS = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
     const historyNames = computed(() => {
       const byKey = new Map();
       [rawMatches.value, rawCricket.value].forEach((all) => {

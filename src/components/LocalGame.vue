@@ -1,5 +1,5 @@
 <template>
-  <div class="local game-screen">
+  <div class="local game-screen" :class="{ crowd: g.sides && g.sides.length > 4 }">
     <div class="wrap lock-col">
       <header class="topbar">
         <router-link :to="backLink" class="icon-link" aria-label="Tilbage til scoreboard" title="Tilbage">

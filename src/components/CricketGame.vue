@@ -1,5 +1,5 @@
 <template>
-  <div class="cricket game-screen">
+  <div class="cricket game-screen" :class="{ crowd: g.players.length > 4 }">
     <div class="wrap lock-col">
       <header class="topbar">
         <router-link :to="backLink" class="icon-link" aria-label="Tilbage" title="Tilbage" @click="leave">
@@ -181,7 +181,7 @@
         </template>
 
         <!-- Around the Clock: progress per player -->
-        <div v-else class="atc-board" aria-label="Around the Clock">
+        <div v-else class="atc-board" :class="{ many: g.players.length > 2 }" aria-label="Around the Clock">
           <div
             v-for="(p, i) in g.players" :key="'at' + i" class="atc-row"
             :class="{ active: i === g.turn && g.phase === 'play' && !g.legOver }" :style="{ '--c': colors[i] }"
@@ -2141,6 +2141,40 @@ button:disabled {
   display: grid;
   grid-template-columns: repeat(21, minmax(0, 1fr));
   gap: 2px;
+}
+
+.atc-board.many .atc-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+}
+
+.atc-board.many .atc-head {
+  flex: 0 0 66px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  min-width: 0;
+}
+
+.atc-board.many .atc-head .b-pname {
+  max-width: 100%;
+  font-size: 12px;
+}
+
+.atc-board.many .atc-next {
+  font-size: 18px;
+}
+
+.atc-board.many .atc-track {
+  flex: 1;
+  min-width: 0;
+}
+
+.atc-board.many .atc-step {
+  height: 15px;
+  font-size: 8px;
 }
 
 .atc-step {

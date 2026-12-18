@@ -207,6 +207,21 @@ html.game-locked .q-row {
   html.game-locked .local .active-meta { display: none; }
   html.game-locked .local .queue { gap: 4px; }
   html.game-locked .local .q-row { min-height: 32px; padding-top: 2px; padding-bottom: 2px; }
+  /* 5-6 players on one phone: compact queue and boards. */
+  html.game-locked .local.crowd .queue { gap: 3px; }
+  html.game-locked .local.crowd .q-row { min-height: 24px; padding-top: 0; padding-bottom: 0; }
+  html.game-locked .local.crowd .q-score { font-size: 20px; }
+  html.game-locked .local.crowd .active-score { font-size: clamp(44px, 8vh, 64px); }
+  html.game-locked .cricket .visit-dart { width: 40px; }
+  html.game-locked .cricket.crowd .b-cell { height: 19px; }
+  html.game-locked .cricket.crowd .b-points { font-size: 20px; }
+  html.game-locked .cricket.crowd .lv { padding-top: 2px; padding-bottom: 2px; }
+  html.game-locked .cricket.crowd .lv-dart,
+  html.game-locked .cricket.crowd .lv-none { height: 17px; font-size: 11px; }
+  html.game-locked .cricket.crowd .lv-name { font-size: 10px; }
+  html.game-locked .cricket.crowd .atc-board { gap: 3px; }
+  html.game-locked .cricket.crowd .atc-row { padding-top: 2px; padding-bottom: 2px; }
+  html.game-locked .cricket.crowd .atc-step { height: 13px; }
   html.game-locked .page-title { white-space: nowrap; font-size: 22px; }
   html.game-locked .ai .focus-card { padding-top: 10px; padding-bottom: 10px; }
   html.game-locked .ai .focus-score { font-size: clamp(56px, 11vh, 96px); }

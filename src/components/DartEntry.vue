@@ -18,6 +18,7 @@
     <p class="de-hint" :class="{ bust: bustReason, none: !finish && !bustReason }">
       <template v-if="bustReason">{{ bustReason }}</template>
       <template v-else-if="left === 0">Checkout!</template>
+      <template v-else-if="dartsLeft === 0">Runden er slut</template>
       <template v-else-if="finish">Luk: <strong>{{ finish.map(dartName).join(' · ') }}</strong></template>
       <template v-else-if="left <= 170 && dartsLeft > 0">Kan ikke lukkes med {{ dartsLeft }} {{ dartsLeft === 1 ? 'pil' : 'pile' }}</template>
       <template v-else>{{ dartsLeft }} {{ dartsLeft === 1 ? 'pil' : 'pile' }} tilbage</template>

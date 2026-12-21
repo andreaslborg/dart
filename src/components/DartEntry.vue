@@ -4,7 +4,7 @@
     <div class="de-status" aria-live="polite">
       <div class="de-darts">
         <span v-for="k in 3" :key="'d' + k" class="de-dart" :class="{ empty: !darts[k - 1], next: k - 1 === darts.length && !done }">
-          {{ darts[k - 1] ? dartName(darts[k - 1]) : k }}
+          {{ darts[k - 1] ? dartName(darts[k - 1]) : '–' }}
         </span>
       </div>
       <div class="de-sum">

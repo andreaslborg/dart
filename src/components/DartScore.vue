@@ -1029,7 +1029,7 @@ export default {
     onUnmounted(() => { if (stopListening) stopListening(); });
 
     return { 
-      calcText, calcPlus, turnRemaining, submitDarts, local,
+      calcText, calcPlus, turnRemaining, submitDarts, local, myTurnHere,
       totalScores, 
       currentScore, 
       submitScore, 

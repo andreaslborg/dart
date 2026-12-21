@@ -187,6 +187,9 @@
           </div>
         </section>
 
+        <EntryToggle class="lock-hide" />
+        <template v-if="local.x01Entry !== 'darts'">
+        <p v-if="calcText" class="calc-strip" aria-live="polite">{{ calcText }}</p>
         <div class="input-row">
           <label class="score-field">
             <span class="score-label">SCORE</span>
@@ -206,9 +209,16 @@
 
         <div class="keypad">
           <button class="key" type="button" v-for="num in [7,8,9,4,5,6,1,2,3]" :key="num" @click="updateCurrentScore(num)">{{ num }}</button>
+          <button class="key plus" type="button" aria-label="Plus: læg flere tal sammen" @click="calcPlus">+</button>
           <button class="key" type="button" @click="updateCurrentScore(0)">0</button>
-          <button class="key enter" type="button" @click="submitScore">ENTER</button>
+          <button class="key enter single" type="button" @click="submitScore">ENTER</button>
         </div>
+        </template>
+        <DartEntry
+          v-else
+          :remaining="turnRemaining" :double-out="shared.doubleOut" :disabled="!myTurnHere"
+          @visit="submitDarts"
+        />
 
         <section class="settings">
           <h2 class="section-title lock-hide">SPIL</h2>
@@ -267,11 +277,14 @@ import GamePicker from '@/components/GamePicker.vue';
 import { startCricket, autoOpen } from '@/cricketStart';
 import BullsUpPanel from '@/components/BullsUpPanel.vue';
 import VoiceInput from '@/components/VoiceInput.vue';
+import DartEntry from '@/components/DartEntry.vue';
+import EntryToggle from '@/components/EntryToggle.vue';
+import { useCalc } from '@/x01Entry';
 import { useVoiceInput } from '@/useVoiceInput';
 import { dialogState } from '@/dialog';
 import confetti from 'canvas-confetti';
 export default {
-  components: { AppMenu, BullsUpPanel, VoiceInput, LockButton, GamePicker },
+  components: { AppMenu, BullsUpPanel, VoiceInput, LockButton, GamePicker, DartEntry, EntryToggle },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -595,6 +608,7 @@ export default {
 
     const submitScore = () => {
       buzz();
+      calc.finalize();
       if (matchEnded.value) {
         showAlert('Start en ny kamp først.', { title: 'Ingen kamp i gang' });
         return;
@@ -984,10 +998,18 @@ export default {
 
     function deleteLastNum() {
       buzz();
-      if (currentScore.value.length > 0) {
-        currentScore.value = currentScore.value.slice(0, -1);
-      }
+      calc.del();
     }
+
+    // "+" calculator and dart-by-dart entry.
+    const calc = useCalc(currentScore);
+    const calcText = computed(() => calc.text.value);
+    const calcPlus = () => { buzz(); calc.plus(); };
+    const turnRemaining = computed(() => (isPlayer1Turn.value ? totalScores.value.player1 : totalScores.value.player2));
+    const submitDarts = (total) => {
+      currentScore.value = String(total);
+      submitScore();
+    };
 
     // ---- voice input: only on this phone's turn, with nothing else open
     const myTurnHere = computed(() => {
@@ -1007,6 +1029,7 @@ export default {
     onUnmounted(() => { if (stopListening) stopListening(); });
 
     return { 
+      calcText, calcPlus, turnRemaining, submitDarts, local,
       totalScores, 
       currentScore, 
       submitScore, 
@@ -2205,5 +2228,23 @@ button {
   background: transparent;
   color: var(--text);
   border: 1px solid var(--line);
+}
+
+.calc-strip {
+  margin: 0 0 -4px;
+  text-align: right;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--accent);
+}
+
+.key.plus {
+  font-size: 30px;
+  color: var(--accent);
+}
+
+.keypad .key.enter.single {
+  grid-column: auto;
 }
 </style>

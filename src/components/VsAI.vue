@@ -143,20 +143,30 @@
         </div>
 
         <template v-if="g.phase === 'play'">
+          <EntryToggle class="lock-hide" />
+        </template>
+        <DartEntry
+          v-if="g.phase === 'play' && local.x01Entry === 'darts'"
+          :remaining="g.remaining.me" :double-out="shared.doubleOut" :disabled="!myTurn"
+          @visit="submitDarts"
+        />
+        <template v-else-if="g.phase === 'play'">
+          <p v-if="calcText" class="calc-strip" aria-live="polite">{{ calcText }}</p>
           <div class="input-row">
             <label class="score-field" :class="{ off: !myTurn }">
               <span class="score-label">SCORE</span>
               <input v-model="currentScore" type="number" inputmode="none" placeholder="0" aria-label="Score" :disabled="!myTurn" @keyup.enter="submitMine">
             </label>
             <VoiceInput v-if="voice.enabled.value" :voice="voice" />
-            <button class="key delete" type="button" aria-label="Slet sidste tal" :disabled="!myTurn" @click="currentScore = String(currentScore).slice(0, -1)">
+            <button class="key delete" type="button" aria-label="Slet sidste tal" :disabled="!myTurn" @click="calcDel">
               <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z" /><path d="M17 9l-5 6M12 9l5 6" /></svg>
             </button>
           </div>
           <div class="keypad">
             <button v-for="n in [7, 8, 9, 4, 5, 6, 1, 2, 3]" :key="n" class="key" type="button" :disabled="!myTurn" @click="press(n)">{{ n }}</button>
+            <button class="key plus" type="button" aria-label="Plus: læg flere tal sammen" :disabled="!myTurn" @click="calcPlus">+</button>
             <button class="key" type="button" :disabled="!myTurn" @click="press(0)">0</button>
-            <button class="key enter" type="button" :disabled="!myTurn" @click="submitMine">ENTER</button>
+            <button class="key enter single" type="button" :disabled="!myTurn" @click="submitMine">ENTER</button>
           </div>
         </template>
 
@@ -204,6 +214,9 @@ import LockButton from '@/components/LockButton.vue';
 import GamePicker from '@/components/GamePicker.vue';
 import { startCricket, runningLocal } from '@/cricketStart';
 import VoiceInput from '@/components/VoiceInput.vue';
+import DartEntry from '@/components/DartEntry.vue';
+import EntryToggle from '@/components/EntryToggle.vue';
+import { useCalc } from '@/x01Entry';
 import { useVoiceInput } from '@/useVoiceInput';
 import { dialogState } from '@/dialog';
 import { buildPlayerSnapshot } from '@/matchHistory';
@@ -228,7 +241,7 @@ const save = (key, value) => {
 };
 
 export default {
-  components: { BullsUpPanel, VoiceInput, LockButton, GamePicker },
+  components: { BullsUpPanel, VoiceInput, LockButton, GamePicker, DartEntry, EntryToggle },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -507,6 +520,16 @@ export default {
       }, DART_DELAY * visit.darts.length + 500));
     };
 
+    // "+" calculator and dart-by-dart entry.
+    const calc = useCalc(currentScore);
+    const calcText = computed(() => calc.text.value);
+    const calcPlus = () => { buzz(); calc.plus(); };
+    const calcDel = () => { buzz(); calc.del(); };
+    const submitDarts = (total) => {
+      currentScore.value = String(total);
+      submitMine();
+    };
+
     const press = (n) => {
       buzz();
       if (String(currentScore.value).length >= 3) return;
@@ -516,6 +539,7 @@ export default {
     const submitMine = async () => {
       if (!myTurn.value) return;
       buzz();
+      calc.finalize();
       const raw = String(currentScore.value).trim();
       const scored = raw === '' ? 0 : parseInt(raw, 10);
       if (Number.isNaN(scored) || scored < 0) return;
@@ -598,6 +622,7 @@ export default {
     onUnmounted(clearTimers);
 
     return {
+      local, shared, calcText, calcPlus, calcDel, submitDarts,
       g, setup, levelList, cricketMpr, resumeCricket, openCricket, botNameFor, backLink, currentScore, pendingDouble, botVisit, legOver, myTurn,
       fmtAvg, recent, hint, chipText, chipClass, botVisitTotal, statRows,
       startMatch, nextLeg, press, submitMine, answerDouble, rematch, toSetup, quitMatch,
@@ -1567,5 +1592,23 @@ button:disabled {
   font-size: 13px;
   text-transform: none;
   color: var(--muted);
+}
+
+.calc-strip {
+  margin: 0 0 -4px;
+  text-align: right;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--accent);
+}
+
+.key.plus {
+  font-size: 30px;
+  color: var(--accent);
+}
+
+.keypad .key.enter.single {
+  grid-column: auto;
 }
 </style>

@@ -161,6 +161,14 @@
           </ol>
 
           <template v-if="g.phase === 'play'">
+            <EntryToggle class="lock-hide" />
+            <DartEntry
+              v-if="local.x01Entry === 'darts'"
+              :remaining="g.remaining[g.turnSide]" :double-out="shared.doubleOut" :disabled="!canEnter" :color="current.color"
+              @visit="submitDarts"
+            />
+            <template v-else>
+            <p v-if="calcText" class="calc-strip" aria-live="polite">{{ calcText }}</p>
             <div class="input-row">
               <label class="score-field" :class="{ off: !canEnter }" :style="{ '--c': current.color }">
                 <span class="score-label">SCORE</span>
@@ -173,9 +181,11 @@
             </div>
             <div class="keypad">
               <button v-for="n in [7, 8, 9, 4, 5, 6, 1, 2, 3]" :key="n" class="key" type="button" :disabled="!canEnter" @click="press(n)">{{ n }}</button>
+              <button class="key plus" type="button" aria-label="Plus: læg flere tal sammen" :disabled="!canEnter" @click="calcPlus">+</button>
               <button class="key" type="button" :disabled="!canEnter" @click="press(0)">0</button>
-              <button class="key enter" type="button" :disabled="!canEnter" :style="{ '--c': current.color }" @click="submit">ENTER</button>
+              <button class="key enter single" type="button" :disabled="!canEnter" :style="{ '--c': current.color }" @click="submit">ENTER</button>
             </div>
+            </template>
             <div class="actions">
               <button type="button" :disabled="!g.undo.length || g.legOver" @click="undoVisit">Fortryd runde</button>
               <button type="button" class="danger" @click="quitMatch">Afslut kamp</button>
@@ -238,6 +248,9 @@ import { showAlert, showConfirm, dialogState } from '@/dialog';
 import { local, shared, buzz } from '@/settings';
 import { useVoiceInput } from '@/useVoiceInput';
 import VoiceInput from '@/components/VoiceInput.vue';
+import DartEntry from '@/components/DartEntry.vue';
+import EntryToggle from '@/components/EntryToggle.vue';
+import { useCalc } from '@/x01Entry';
 import LockButton from '@/components/LockButton.vue';
 import GamePicker from '@/components/GamePicker.vue';
 import { startCricket, runningLocal } from '@/cricketStart';
@@ -255,7 +268,7 @@ const save = (v) => {
 const freshPlayerStats = () => ({ visits: [], doubleDarts: [], legDarts: [], checkouts: [], highestCheckout: 0 });
 
 export default {
-  components: { VoiceInput, LockButton, GamePicker },
+  components: { VoiceInput, LockButton, GamePicker, DartEntry, EntryToggle },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -502,11 +515,20 @@ export default {
       buzz();
       currentScore.value = `${currentScore.value}${n}`;
     };
-    const del = () => { buzz(); currentScore.value = String(currentScore.value).slice(0, -1); };
+    // "+" calculator and dart-by-dart entry.
+    const calc = useCalc(currentScore);
+    const calcText = computed(() => calc.text.value);
+    const calcPlus = () => { buzz(); calc.plus(); };
+    const del = () => { buzz(); calc.del(); };
+    const submitDarts = (total) => {
+      currentScore.value = String(total);
+      submit();
+    };
 
     const submit = async () => {
       if (!canEnter.value) return;
       buzz();
+      calc.finalize();
       const raw = String(currentScore.value).trim();
       const scored = raw === '' ? 0 : parseInt(raw, 10);
       if (Number.isNaN(scored) || scored < 0) return;
@@ -609,6 +631,7 @@ export default {
     onUnmounted(() => clearTimeout(flashTimer));
 
     return {
+      local, shared, calcText, calcPlus, submitDarts,
       g, setup, setupError, teamsOn, resumeCricket, openCricket, suggestions, backLink, currentScore, pendingDouble, flash, bullLabel, bullRes, current,
       currentThrower, currentThrowerName, ranks, queue, canEnter, statRows, voice,
       setCount, shuffle, addName, colorFor, startMatch, bullThrowerName, setBull, bullRethrow, bullStart,
@@ -1613,5 +1636,23 @@ button:disabled {
   font-size: 13px;
   text-transform: none;
   color: var(--muted);
+}
+
+.calc-strip {
+  margin: 0 0 -4px;
+  text-align: right;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--accent);
+}
+
+.key.plus {
+  font-size: 30px;
+  color: var(--accent);
+}
+
+.keypad .key.enter.single {
+  grid-column: auto;
 }
 </style>

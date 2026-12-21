@@ -41,6 +41,14 @@
           </div>
 
           <div class="row stack">
+            <span class="row-label">Indtastning i X01</span>
+            <div class="segmented">
+              <button type="button" :class="{ selected: local.x01Entry !== 'darts' }" @click="local.x01Entry = 'total'">Samlet score</button>
+              <button type="button" :class="{ selected: local.x01Entry === 'darts' }" @click="local.x01Entry = 'darts'">Pil for pil</button>
+            </div>
+            <p class="help">{{ local.x01Entry === 'darts' ? 'Tast hver pil for sig (single, double, triple). Du ser hvad du mangler og hvordan du kan lukke med de pile, du har tilbage.' : 'Tast rundens samlede score. Brug + til at lægge skæve tal sammen, fx 57 + 41.' }} Kan også skiftes over tastaturet.</p>
+          </div>
+          <div class="row stack">
             <span class="row-label">Cricket-visning</span>
             <div class="segmented">
               <button type="button" :class="{ selected: local.cricketView !== 'board' }" @click="local.cricketView = 'table'">Tabel</button>

@@ -373,13 +373,18 @@ export default {
     let firstOnline = true;
     // Shared game: follow the room; when it ends (or this phone left it), back to Lokalt.
     watchRoom();
+    let seenRoom = false;
+    let noRoomTimer = null;
     watch([() => room.value, inRoom, roomLoaded], () => {
       if (src.value !== 'room' || !roomLoaded.value) return;
       const r = room.value;
       if (!r || r.kind !== 'cricket' || !inRoom.value) {
-        goOrigin('room');
+        // Ended (or this phone left): back to Lokalt. Just arrived: give the database a moment first.
+        if (seenRoom) goOrigin('room');
+        else if (!noRoomTimer) noRoomTimer = setTimeout(() => { if (!seenRoom) goOrigin('room'); }, 4000);
         return;
       }
+      seenRoom = true;
       const st = roomState();
       if (st) Object.assign(rg, normalize(st));
     }, { immediate: true });
@@ -955,6 +960,7 @@ export default {
     });
 
     onUnmounted(() => {
+      clearTimeout(noRoomTimer);
       riseTimers.forEach(t => clearTimeout(t));
       stopTimers();
       if (stopOnline) stopOnline();

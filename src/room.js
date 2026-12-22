@@ -27,7 +27,8 @@ export const deviceId = (() => {
     return `d${Math.random().toString(36).slice(2, 10)}`;
   }
 })();
-const deviceLabel = () => (local.name ? `${local.name}s telefon` : 'En telefon');
+// "Andreas' telefon", "Bos telefon".
+const deviceLabel = () => (local.name ? `${local.name}${/[sxz]$/i.test(local.name) ? "'" : 's'} telefon` : 'En telefon');
 
 export const room = ref(null);
 // False until the first answer from the database (so "no room" isn't assumed too early).
@@ -69,14 +70,18 @@ export const roomState = () => {
 export async function createRoom(kind, stateJson, playerCount) {
   const players = {};
   for (let i = 0; i < playerCount; i++) players[i] = true;
-  await set(roomRef(), {
+  const value = {
     kind,
     host: deviceId,
     startedAt: Date.now(),
     updatedAt: Date.now(),
     state: stateJson,
     claims: { [deviceId]: { label: deviceLabel(), joined: true, players } },
-  });
+  };
+  // Known here at once, before the database answers (the game screen opens right away).
+  room.value = value;
+  roomLoaded.value = true;
+  await set(roomRef(), value);
 }
 
 export const writeRoomState = (stateJson) => update(roomRef(), { state: stateJson, updatedAt: Date.now() })

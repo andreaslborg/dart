@@ -92,12 +92,16 @@
           </div>
           <div v-for="(side, i) in g.sides" :key="'b' + i" class="bull-row" :class="{ out: !g.bull.active[i] }" :style="{ '--c': side.color }">
             <span class="bull-name"><span class="dot" aria-hidden="true"></span>{{ bullThrowerName(i) }}</span>
-            <div v-if="g.bull.active[i] && !g.bull.results[i]" class="bull-options" role="group" :aria-label="`Hvor ramte ${bullThrowerName(i)}?`">
-              <button v-for="opt in ['bull', '25', 'out']" :key="opt" type="button" @click="setBull(i, opt)">{{ bullLabel[opt] }}</button>
-            </div>
-            <span v-else-if="g.bull.results[i]" class="bull-result" :class="'r-' + g.bull.results[i]">{{ bullLabel[g.bull.results[i]] }}</span>
-            <span v-else class="bull-wait">Venter</span>
+            <span v-if="g.bull.results[i]" class="bull-result" :class="'r-' + ringOf(g.bull.results[i])">{{ bullText(g.bull.results[i]) }}</span>
+            <span v-else-if="i === bullNext" class="bull-wait now">Kaster nu</span>
+            <span v-else-if="g.bull.active[i]" class="bull-wait">Venter</span>
           </div>
+          <BullTap
+            v-if="bullNext >= 0" :key="'bt' + bullNext + '-' + g.bull.round"
+            :name="bullThrowerName(bullNext)" :color="g.sides[bullNext].color"
+            @submit="v => setBull(bullNext, v)"
+          />
+          <BullTap v-else-if="bullSpots.length && bullRes.status !== 'waiting'" readonly :marks="bullSpots" />
           <div class="bull-status" aria-live="polite">
             <p v-if="bullRes.status === 'waiting'">Kast én pil hver mod bull, og tryk hvor den landede.</p>
             <template v-else-if="bullRes.status === 'rethrow'">
@@ -242,7 +246,8 @@ import { getDatabase, ref as firebaseRef, set, push, get } from 'firebase/databa
 import confetti from 'canvas-confetti';
 import getDartsCheckout from '@/getDartsCheckout';
 import { humanVisitResult } from '@/ai/dartBot';
-import { BULL_LABEL } from '@/bullsUp';
+import { BULL_LABEL, bullText, ringOf } from '@/bullsUp';
+import BullTap from '@/components/BullTap.vue';
 import { buildPlayerSnapshot, matchList, playerNames } from '@/matchHistory';
 import { showAlert, showConfirm, dialogState } from '@/dialog';
 import { local, shared, buzz } from '@/settings';
@@ -268,7 +273,7 @@ const save = (v) => {
 const freshPlayerStats = () => ({ visits: [], doubleDarts: [], legDarts: [], checkouts: [], highestCheckout: 0 });
 
 export default {
-  components: { VoiceInput, LockButton, GamePicker, DartEntry, EntryToggle },
+  components: { VoiceInput, LockButton, GamePicker, DartEntry, EntryToggle, BullTap },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -396,6 +401,14 @@ export default {
       return side.members.length > 1 ? `${side.name.split(' & ')[0]} (${side.name})` : side.name;
     };
     const setBull = (i, v) => { buzz(); g.bull.results[i] = v; };
+    // One board at a time: the next player still to throw. Afterwards all darts on one board.
+    const bullNext = computed(() => {
+      if (g.phase !== 'bull' || !g.bull) return -1;
+      return g.sides.findIndex((s, i) => g.bull.active[i] && !g.bull.results[i]);
+    });
+    const bullSpots = computed(() => (g.bull && g.bull.results ? g.bull.results : [])
+      .map((r, i) => (r && typeof r === 'object' && g.bull.active[i] ? { x: r.x, y: r.y, color: g.sides[i].color, label: (g.sides[i].name || '?').charAt(0).toUpperCase() } : null))
+      .filter(Boolean));
     const bullRethrow = () => {
       const tied = bullRes.value.tied || [];
       g.bull = {
@@ -634,7 +647,7 @@ export default {
       local, shared, calcText, calcPlus, submitDarts,
       g, setup, setupError, teamsOn, resumeCricket, openCricket, suggestions, backLink, currentScore, pendingDouble, flash, bullLabel, bullRes, current,
       currentThrower, currentThrowerName, ranks, queue, canEnter, statRows, voice,
-      setCount, shuffle, addName, colorFor, startMatch, bullThrowerName, setBull, bullRethrow, bullStart,
+      setCount, shuffle, addName, colorFor, startMatch, bullThrowerName, setBull, bullRethrow, bullStart, bullNext, bullSpots, bullText, ringOf,
       hint, recent, playerAvg, sideOfPlayer, press, del, submit, answerDouble, undoVisit, nextLeg, rematch, toSetup, quitMatch,
     };
   },
@@ -1654,5 +1667,10 @@ button:disabled {
 
 .keypad .key.enter.single {
   grid-column: auto;
+}
+
+.bull-wait.now {
+  color: var(--c);
+  font-weight: 700;
 }
 </style>

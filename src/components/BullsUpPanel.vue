@@ -11,10 +11,8 @@
 
       <div v-for="i in [0, 1]" :key="i" class="bull-row">
         <span class="bull-name">{{ names[i] }}</span>
-        <div v-if="!results[i] && i === ownIndex && res.status === 'waiting'" class="bull-options" role="group" :aria-label="`Hvor ramte ${names[i]}?`">
-          <button v-for="opt in options" :key="opt" type="button" @click="$emit('set', i, opt)">{{ labels[opt] }}</button>
-        </div>
-        <span v-else-if="results[i] && !hidden(i)" class="bull-result" :class="'r-' + results[i]">{{ labels[results[i]] }}</span>
+        <BullTap v-if="!results[i] && i === ownIndex && res.status === 'waiting'" class="bull-tapper" @submit="v => $emit('set', i, v)" />
+        <span v-else-if="results[i] && !hidden(i)" class="bull-result" :class="'r-' + ringOf(results[i])">{{ bullText(results[i]) }}</span>
         <span v-else-if="results[i]" class="bull-waiting done">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
           Har valgt. Vælg dit eget for at se det.
@@ -29,10 +27,11 @@
           <p v-else>Kast én pil mod bull, og tryk hvor den landede.</p>
         </template>
         <template v-else-if="res.status === 'rethrow'">
-          <p>Begge ramte {{ labels[results[0]] === 'Udenfor' ? 'udenfor' : labels[results[0]] }}. Uafgjort, så I kaster om!</p>
+          <p>Uafgjort: {{ bullText(results[0]) }} mod {{ bullText(results[1]) }}. I kaster om!</p>
           <button type="button" class="bull-primary" @click="$emit('rethrow')">Kast om</button>
         </template>
         <template v-else>
+          <BullTap v-if="spots.length" readonly :marks="spots" />
           <p class="bull-winner">{{ names[res.winner] }} starter!</p>
           <button type="button" class="bull-primary" @click="$emit('start', res.winner)">{{ startText }}</button>
         </template>
@@ -45,10 +44,12 @@
 
 <script>
 import { computed } from 'vue';
-import { resolveBull, BULL_LABEL } from '@/bullsUp';
+import { resolveBull, BULL_LABEL, bullText, ringOf } from '@/bullsUp';
+import BullTap from '@/components/BullTap.vue';
 
 export default {
   name: 'BullsUpPanel',
+  components: { BullTap },
   props: {
     names: { type: Array, required: true },
     results: { type: Array, required: true }, // [r0, r1], each null | 'bull' | '25' | 'out'
@@ -63,7 +64,11 @@ export default {
   setup(props) {
     const res = computed(() => resolveBull(props.results[0], props.results[1]));
     const hidden = (i) => props.ownIndex !== null && i !== props.ownIndex && !props.results[props.ownIndex];
-    return { res, hidden, labels: BULL_LABEL, options: ['bull', '25', 'out'] };
+    // Both darts on the board once it's decided.
+    const spots = computed(() => [0, 1]
+      .filter(i => props.results[i] && typeof props.results[i] === 'object')
+      .map(i => ({ x: props.results[i].x, y: props.results[i].y, color: i === 0 ? 'var(--p1)' : 'var(--p2)', label: (props.names[i] || '?').charAt(0).toUpperCase() })));
+    return { res, hidden, labels: BULL_LABEL, bullText, ringOf, spots };
   },
 };
 </script>
@@ -96,6 +101,8 @@ export default {
   flex-direction: column;
   gap: 12px;
   box-shadow: 0 24px 60px var(--shadow);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
 }
 
 .bull-head {

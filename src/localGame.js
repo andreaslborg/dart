@@ -4,7 +4,7 @@
 // turns; inside a team the two players alternate. The starting side rotates
 // every leg, and so does which team member throws first.
 
-import { BULL_RANK } from '@/bullsUp';
+import { compareBull } from '@/bullsUp';
 
 export const SIDE_COLORS = ['var(--p1)', 'var(--p2)', 'var(--p3)', 'var(--p4)', 'var(--p5)', 'var(--p6)'];
 
@@ -41,8 +41,9 @@ export function standings(legs, remaining) {
 export function resolveBullMulti(results, active) {
   const throwing = active.map((a, i) => (a ? i : -1)).filter(i => i >= 0);
   if (throwing.some(i => !results[i])) return { status: 'waiting' };
-  const best = Math.max(...throwing.map(i => BULL_RANK[results[i]]));
-  const top = throwing.filter(i => BULL_RANK[results[i]] === best);
+  // The best result; everyone who can't be told apart from it is tied.
+  const bestI = throwing.reduce((b, i) => (compareBull(results[i], results[b]) > 0 ? i : b), throwing[0]);
+  const top = throwing.filter(i => compareBull(results[i], results[bestI]) === 0);
   if (top.length === 1) return { status: 'winner', winner: top[0] };
   return { status: 'rethrow', tied: top };
 }

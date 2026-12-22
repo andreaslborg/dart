@@ -23,13 +23,17 @@
         </div>
         <div v-for="(p, i) in g.players" :key="'b' + i" class="bull-row" :class="{ out: !g.bull.active[i] }" :style="{ '--c': colors[i] }">
           <span class="bull-name"><span class="dot" aria-hidden="true"></span>{{ p.name }}</span>
-          <div v-if="g.bull.active[i] && !g.bull.results[i] && canBull(i)" class="bull-options" role="group" :aria-label="`Hvor ramte ${p.name}?`">
-            <button v-for="opt in ['bull', '25', 'out']" :key="opt" type="button" @click="setBull(i, opt)">{{ bullLabel[opt] }}</button>
-          </div>
-          <span v-else-if="g.bull.results[i] && bullVisible(i)" class="bull-result" :class="'r-' + g.bull.results[i]">{{ bullLabel[g.bull.results[i]] }}</span>
+          <span v-if="g.bull.results[i] && bullVisible(i)" class="bull-result" :class="'r-' + ringOf(g.bull.results[i])">{{ bullText(g.bull.results[i]) }}</span>
+          <span v-else-if="i === bullNext" class="bull-wait now">Kaster nu</span>
           <span v-else-if="g.bull.results[i]" class="bull-wait">Har kastet · vælg dit eget først</span>
           <span v-else-if="g.bull.active[i]" class="bull-wait">{{ p.bot ? 'Kaster…' : 'Venter' }}</span>
         </div>
+        <BullTap
+          v-if="bullNext >= 0" :key="'bt' + bullNext + '-' + g.bull.round"
+          :name="g.players[bullNext].name" :color="colors[bullNext]"
+          @submit="v => setBull(bullNext, v)"
+        />
+        <BullTap v-else-if="bullSpots.length && bullRes.status !== 'waiting'" readonly :marks="bullSpots" />
         <div class="bull-status" aria-live="polite">
           <p v-if="bullRes.status === 'waiting'">Kast én pil hver mod bull, og tryk hvor den landede.</p>
           <template v-else-if="bullRes.status === 'rethrow'">
@@ -269,7 +273,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { getDatabase, ref as firebaseRef, set, onValue } from 'firebase/database';
 import confetti from 'canvas-confetti';
 import { LEVELS, throwDart, throwBull, R_TREBLE_IN } from '@/ai/dartBot';
-import { BULL_LABEL, dartToBull } from '@/bullsUp';
+import { BULL_LABEL, dartToBull, bullText, ringOf } from '@/bullsUp';
+import BullTap from '@/components/BullTap.vue';
 import { resolveBullMulti, turnLabel, SIDE_COLORS } from '@/localGame';
 import { showConfirm } from '@/dialog';
 import { local, buzz } from '@/settings';
@@ -296,7 +301,7 @@ const plain = (o) => JSON.parse(JSON.stringify(o));
 
 export default {
   name: 'CricketGame',
-  components: { LockButton, WalkBoard, WalkArcBoard, CricketDartboard },
+  components: { LockButton, WalkBoard, WalkArcBoard, CricketDartboard, BullTap },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -381,6 +386,19 @@ export default {
       }
       commit();
     };
+    // One board at a time: the next player this phone can enter for. Afterwards all (visible) darts.
+    const bullNext = computed(() => {
+      const s = g.value;
+      if (s.phase !== 'bull') return -1;
+      return s.players.findIndex((p, i) => s.bull.active[i] && !s.bull.results[i] && canBull(i));
+    });
+    const bullSpots = computed(() => {
+      const s = g.value;
+      return (s.bull.results || [])
+        .map((r, i) => (r && typeof r === 'object' && s.bull.active[i] && bullVisible(i)
+          ? { x: r.x, y: r.y, color: colors[i], label: (s.players[i].name || '?').charAt(0).toUpperCase() } : null))
+        .filter(Boolean);
+    });
     const bullRethrow = () => {
       const s = g.value;
       const tied = bullRes.value.tied || [];
@@ -881,7 +899,7 @@ export default {
       g, local, skiveView, hitMissOnly, cellText, shNote, bobsLabel, strictNext, isCutGame, pageTitle, aimText, quick, enterQuick, shanghaiRows, roundScore, shanghaiNumber, numLabel, atcSeq, atcStatus, walkTotal, walkLabelOf, walkFields,
       backLink, colors, mySeat, mult, flash, bullLabel, bullRes, targets, inGame, modeLabel, ranks, canInput, turnTag, waitText,
       lastVisitText, lastShown, recentHit, visitPoints, isMe, rise, riseShown, statRows, canUndo,
-      beginPlay, canBull, bullVisible, setBull, bullRethrow, leave,
+      beginPlay, canBull, bullVisible, setBull, bullRethrow, leave, bullNext, bullSpots, bullText, ringOf,
       allowed, isDead, isNextForTurn, markText, targetName, dartLabel, enter, endVisitEarly, undoDart, nextLeg, continueMatch, legLeaders, rematch, quitMatch,
     };
   },
@@ -2295,5 +2313,10 @@ button:disabled {
 .view-toggle button.selected {
   background: var(--key);
   color: var(--text);
+}
+
+.bull-wait.now {
+  color: var(--c);
+  font-weight: 700;
 }
 </style>

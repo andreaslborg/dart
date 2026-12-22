@@ -208,7 +208,7 @@ import { getDatabase, ref as firebaseRef, set, push } from 'firebase/database';
 import confetti from 'canvas-confetti';
 import getDartsCheckout from '@/getDartsCheckout';
 import { LEVELS, playVisit, humanVisitResult, throwBull } from '@/ai/dartBot';
-import { dartToBull, BULL_LABEL } from '@/bullsUp';
+import { dartToBull, bullText } from '@/bullsUp';
 import BullsUpPanel from '@/components/BullsUpPanel.vue';
 import LockButton from '@/components/LockButton.vue';
 import GamePicker from '@/components/GamePicker.vue';
@@ -425,7 +425,7 @@ export default {
     // ---------- bull om start
     const bullNote = computed(() => {
       if (!g.bull || !g.bull.bot) return '';
-      return `${g.botName}: ${BULL_LABEL[g.bull.bot]} · ${g.bull.botDist} mm fra midten`;
+      return `${g.botName}: ${bullText(g.bull.bot)} fra midten`;
     });
     const botBullThrow = () => {
       if (!g.bull || g.bull.bot || bullThinking.value) return;

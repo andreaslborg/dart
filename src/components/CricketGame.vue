@@ -10,11 +10,11 @@
         <LockButton :available="inGame" />
       </header>
 
-      <p v-if="g.phase === 'setup'" class="wait-text">Henter kamp…</p>
       <div v-if="g.mode === 'room' && inGame" class="room-bar lock-hide">
         <span>Fælles kamp på flere telefoner</span>
         <button type="button" class="link-btn small" @click="pickerOpen = true">Mine spillere</button>
       </div>
+      <p v-if="g.phase === 'setup'" class="wait-text">Henter kamp…</p>
 
       <!-- ===================== BULLS UP ===================== -->
       <div v-else-if="g.phase === 'bull'" class="bull">

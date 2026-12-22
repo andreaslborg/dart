@@ -407,7 +407,7 @@ export default {
       return g.sides.findIndex((s, i) => g.bull.active[i] && !g.bull.results[i]);
     });
     const bullSpots = computed(() => (g.bull && g.bull.results ? g.bull.results : [])
-      .map((r, i) => (r && typeof r === 'object' && g.bull.active[i] ? { x: r.x, y: r.y, color: g.sides[i].color, label: (g.sides[i].name || '?').charAt(0).toUpperCase() } : null))
+      .map((r, i) => (r && typeof r === 'object' && g.bull.active[i] ? { x: r.x, y: r.y, color: g.sides[i].color, name: g.sides[i].name || '?' } : null))
       .filter(Boolean));
     const bullRethrow = () => {
       const tied = bullRes.value.tied || [];

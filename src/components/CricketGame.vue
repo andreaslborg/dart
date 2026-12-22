@@ -396,7 +396,7 @@ export default {
       const s = g.value;
       return (s.bull.results || [])
         .map((r, i) => (r && typeof r === 'object' && s.bull.active[i] && bullVisible(i)
-          ? { x: r.x, y: r.y, color: colors[i], label: (s.players[i].name || '?').charAt(0).toUpperCase() } : null))
+          ? { x: r.x, y: r.y, color: colors[i], name: s.players[i].name || '?' } : null))
         .filter(Boolean);
     });
     const bullRethrow = () => {

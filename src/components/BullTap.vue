@@ -6,9 +6,14 @@
       role="img" :aria-label="point ? `Markeret ${resultText}` : 'Dartskive omkring bull. Tryk hvor pilen ramte.'"
       @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"
     >
+      <defs>
+        <clipPath :id="clipId"><circle :r="VR" /></clipPath>
+      </defs>
       <circle :r="VR" class="bt-bg" />
       <!-- the inner singles round the bull, with the numbers -->
-      <path v-for="(n, k) in segments" :key="'s' + n" :d="wedge(k)" class="bt-seg" :class="{ odd: k % 2 }" />
+      <g :clip-path="`url(#${clipId})`">
+        <path v-for="(n, k) in segments" :key="'s' + n" :d="wedge(k)" class="bt-seg" :class="{ odd: k % 2 }" />
+      </g>
       <text
         v-for="(n, k) in segments" :key="'t' + n"
         :x="labelPos(k).x" :y="labelPos(k).y" class="bt-num" text-anchor="middle" dominant-baseline="central"
@@ -19,7 +24,7 @@
       <circle v-for="r in [10, 20, 30, 40]" :key="'g' + r" :r="r" class="bt-grid" />
 
       <!-- other players' darts (after everyone has thrown) -->
-      <g v-for="(m, i) in marks" :key="'m' + i" :transform="`translate(${m.x} ${-m.y})`" class="bt-other">
+      <g v-for="(m, i) in markLabels" :key="'m' + i" :transform="`translate(${m.x} ${-m.y})`" class="bt-other">
         <circle r="2.6" :style="{ fill: m.color }" />
         <text y="-4.2" text-anchor="middle" :style="{ fill: m.color }">{{ m.label }}</text>
       </g>
@@ -64,7 +69,7 @@ export default {
     disabled: { type: Boolean, default: false },
     // Only show the darts (no tapping, no buttons).
     readonly: { type: Boolean, default: false },
-    // [{ x, y, color, label }] other darts to show (mm, y up)
+    // [{ x, y, color, name }] other darts to show (mm, y up)
     marks: { type: Array, default: () => [] },
   },
   emits: ['submit'],
@@ -120,6 +125,15 @@ export default {
     };
     const up = () => { dragging = false; };
 
+    const clipId = `bt-clip-${Math.random().toString(36).slice(2, 9)}`;
+    // Initials on the marks; two letters when initials would clash (Andreas / Alexander).
+    const markLabels = computed(() => {
+      const first = props.marks.map(m => (m.name || '?').trim().charAt(0).toUpperCase());
+      return props.marks.map((m, i) => ({
+        ...m,
+        label: first.filter(f => f === first[i]).length > 1 ? (m.name || '?').trim().slice(0, 2).toUpperCase() : first[i],
+      }));
+    });
     const result = computed(() => (point.value ? spotResult(point.value.x, point.value.y) : null));
     const resultText = computed(() => (result.value ? bullText(result.value) : ''));
     const submit = () => {
@@ -136,7 +150,7 @@ export default {
     };
 
     return {
-      svg, point, VR, R25: R_OUTER_BULL_MM, R50: R_BULL_MM, segments: SEGMENTS, wedge, labelPos,
+      svg, point, VR, clipId, markLabels, R25: R_OUTER_BULL_MM, R50: R_BULL_MM, segments: SEGMENTS, wedge, labelPos,
       down, move, up, resultText, submit, quick, quickLabel: { bull: '50', 25: '25', out: 'Udenfor' },
     };
   },
@@ -177,12 +191,14 @@ export default {
   margin: 0 auto;
   touch-action: none;
   cursor: crosshair;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .bull-tap.readonly .bt-board {
   max-width: 220px;
   cursor: default;
-  user-select: none;
 }
 
 .bt-bg {
@@ -197,6 +213,11 @@ export default {
 
 .bt-seg.odd {
   fill: var(--key2);
+}
+
+.bt-board text {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .bt-num {

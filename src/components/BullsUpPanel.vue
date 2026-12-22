@@ -67,7 +67,7 @@ export default {
     // Both darts on the board once it's decided.
     const spots = computed(() => [0, 1]
       .filter(i => props.results[i] && typeof props.results[i] === 'object')
-      .map(i => ({ x: props.results[i].x, y: props.results[i].y, color: i === 0 ? 'var(--p1)' : 'var(--p2)', label: (props.names[i] || '?').charAt(0).toUpperCase() })));
+      .map(i => ({ x: props.results[i].x, y: props.results[i].y, color: i === 0 ? 'var(--p1)' : 'var(--p2)', name: props.names[i] || '?' })));
     return { res, hidden, labels: BULL_LABEL, bullText, ringOf, spots };
   },
 };

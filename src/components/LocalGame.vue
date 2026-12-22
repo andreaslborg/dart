@@ -12,6 +12,10 @@
 
       <!-- ===================== SETUP ===================== -->
       <section v-if="g.phase === 'setup'" class="setup">
+        <button v-if="joinable" type="button" class="resume-btn" @click="openJoin">
+          <span>Fælles kamp i gang</span>
+          <span class="resume-sub">{{ joinText }} · Deltag med denne telefon</span>
+        </button>
         <button v-if="resumeCricket" type="button" class="resume-btn" @click="openCricket">
           <span>Cricket-kamp i gang</span>
           <span class="resume-sub">{{ resumeCricket }} · Fortsæt</span>
@@ -74,6 +78,14 @@
             <button type="button" :class="{ selected: setup.startMode === 'bull' }" @click="setup.startMode = 'bull'">Bull om start</button>
             <button type="button" :class="{ selected: setup.startMode === 'order' }" @click="setup.startMode = 'order'">Som skrevet</button>
           </div>
+        </div>
+
+        <div class="row-toggle">
+          <div class="row-text">
+            <span class="row-label">Flere telefoner</span>
+            <span class="help">Andre kan deltage med deres egen telefon og taste for deres egne spillere. Resten tastes her.</span>
+          </div>
+          <button type="button" role="switch" class="switch" :aria-checked="setup.room ? 'true' : 'false'" aria-label="Flere telefoner" @click="setup.room = !setup.room"><span></span></button>
         </div>
 
         <button type="button" class="primary-btn" @click="startMatch">Start kamp</button>
@@ -164,6 +176,11 @@
             </li>
           </ol>
 
+          <div v-if="inRoomHere" class="room-bar lock-hide">
+            <span>Fælles kamp på flere telefoner</span>
+            <button type="button" class="link-btn" @click="openPlayers">Mine spillere</button>
+          </div>
+          <p v-if="roomWait" class="room-wait" aria-live="polite">{{ roomWait }}</p>
           <template v-if="g.phase === 'play'">
             <EntryToggle class="lock-hide" />
             <DartEntry
@@ -218,6 +235,8 @@
       </template>
     </div>
 
+    <RoomPlayers v-if="pickerOpen" :names="pickerNames" :colors="pickerColors" :joining="pickerJoining" @close="pickerOpen = false" @saved="onPicked" />
+
     <!-- Turn change flash -->
     <transition name="flash">
       <button v-if="flash" type="button" class="turn-flash" :style="{ '--c': flash.color }" @click="flash = null">
@@ -248,6 +267,10 @@ import getDartsCheckout from '@/getDartsCheckout';
 import { humanVisitResult } from '@/ai/dartBot';
 import { BULL_LABEL, bullText, ringOf } from '@/bullsUp';
 import BullTap from '@/components/BullTap.vue';
+import RoomPlayers from '@/components/RoomPlayers.vue';
+import {
+  room, watchRoom, roomActive, inRoom, isMine, ownerLabel, roomState, createRoom, writeRoomState, clearRoom,
+} from '@/room';
 import { buildPlayerSnapshot, matchList, playerNames } from '@/matchHistory';
 import { showAlert, showConfirm, dialogState } from '@/dialog';
 import { local, shared, buzz } from '@/settings';
@@ -259,6 +282,7 @@ import { useCalc } from '@/x01Entry';
 import LockButton from '@/components/LockButton.vue';
 import GamePicker from '@/components/GamePicker.vue';
 import { startCricket, runningLocal } from '@/cricketStart';
+import { GAME_NAMES } from '@/games';
 import {
   makeSides, sideStarterForLeg, throwerOf, standings, resolveBullMulti, turnLabel, SIDE_COLORS,
 } from '@/localGame';
@@ -273,7 +297,7 @@ const save = (v) => {
 const freshPlayerStats = () => ({ visits: [], doubleDarts: [], legDarts: [], checkouts: [], highestCheckout: 0 });
 
 export default {
-  components: { VoiceInput, LockButton, GamePicker, DartEntry, EntryToggle, BullTap },
+  components: { VoiceInput, LockButton, GamePicker, DartEntry, EntryToggle, BullTap, RoomPlayers },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -290,6 +314,7 @@ export default {
       startMode: 'bull',
       game: 'x01',
       order: 'free',
+      room: false,
       ...(saved && saved.setup ? saved.setup : {}),
     });
     // Older saved setups only had room for 4 names.
@@ -303,7 +328,70 @@ export default {
       bull: { results: [], active: [], round: 1 },
     });
     const g = reactive(saved && saved.game ? { ...blankGame(), ...saved.game } : blankGame());
-    watch([g, setup], () => save({ game: g, setup }), { deep: true });
+    // ---------- shared game on several phones (see room.js)
+    const inRoomHere = computed(() => inRoom.value && room.value.kind === 'x01');
+    // While in a shared game, this phone keeps only its setup; the game lives in the room.
+    watch([g, setup], () => save({ game: inRoomHere.value ? blankGame() : g, setup }), { deep: true });
+    let lastJson = '';
+    let wasInRoom = false;
+    // Room -> this phone.
+    watch([() => room.value, inRoomHere], () => {
+      const r = room.value;
+      if (!inRoomHere.value) {
+        // The shared game was ended (here or on another phone).
+        if (wasInRoom) {
+          wasInRoom = false;
+          lastJson = '';
+          Object.assign(g, blankGame());
+        }
+        return;
+      }
+      wasInRoom = true;
+      if (!r.state || r.state === lastJson) return;
+      lastJson = r.state;
+      try { Object.assign(g, blankGame(), JSON.parse(r.state)); } catch (e) { /* ignore a broken state */ }
+    }, { immediate: true });
+    // This phone -> room (only real changes, never an echo of what just came in).
+    watch(g, () => {
+      if (!inRoomHere.value || g.phase === 'setup') return;
+      // Bulls up can be entered on two phones at once: keep results the other phones already sent.
+      const remote = roomState();
+      if (g.phase === 'bull' && remote && remote.phase === 'bull' && remote.bull && remote.bull.round === g.bull.round) {
+        (remote.bull.results || []).forEach((r, i) => { if (r && !g.bull.results[i]) g.bull.results[i] = r; });
+      }
+      const json = JSON.stringify(g);
+      if (json === lastJson) return;
+      lastJson = json;
+      writeRoomState(json);
+    }, { deep: true });
+    onMounted(watchRoom);
+
+    const joinable = computed(() => roomActive.value && !inRoom.value);
+    const joinText = computed(() => {
+      const st = roomState();
+      if (!st) return '';
+      const names = (st.players || []).map(p => p.name).join(', ');
+      const game = room.value.kind === 'x01' ? `${st.startScore}` : (GAME_NAMES[st.game === 'cricket' && st.variant === 'cut' ? 'cutthroat' : st.game] || 'Cricket');
+      return `${game}: ${names}`;
+    });
+    const pickerOpen = ref(false);
+    const pickerJoining = ref(false);
+    const pickerNames = computed(() => ((roomState() || {}).players || []).map(p => p.name));
+    const pickerColors = computed(() => {
+      const st = roomState() || {};
+      if (room.value && room.value.kind === 'x01' && st.sides) {
+        return (st.players || []).map((p, i) => (st.sides.find(sd => sd.members.includes(i)) || {}).color || SIDE_COLORS[i]);
+      }
+      return (st.players || []).map((p, i) => SIDE_COLORS[i]);
+    });
+    const openJoin = () => { pickerJoining.value = true; pickerOpen.value = true; };
+    const openPlayers = () => { pickerJoining.value = false; pickerOpen.value = true; };
+    const onPicked = () => {
+      pickerOpen.value = false;
+      if (pickerJoining.value && room.value && room.value.kind === 'cricket') {
+        router.push({ path: '/cricket', query: { ...route.query, src: 'room' } });
+      }
+    };
 
     const currentScore = ref('');
     const pendingDouble = ref(null);
@@ -354,7 +442,7 @@ export default {
       setupError.value = '';
       if (setup.game !== 'x01') {
         startCricket({
-          game: setup.game, mode: 'local', players: names.map(name => ({ name })), order: setup.order, variant: setup.game === 'cutthroat' ? 'cut' : 'standard', legsToWin: setup.legsToWin,
+          game: setup.game, mode: setup.room ? 'room' : 'local', players: names.map(name => ({ name })), order: setup.order, variant: setup.game === 'cutthroat' ? 'cut' : 'standard', legsToWin: setup.legsToWin,
           start: setup.startMode === 'bull' ? 'bull' : 'p0',
         }, router, route.query);
         return;
@@ -383,6 +471,11 @@ export default {
       } else {
         beginPlay(0);
       }
+      // A new shared game (a rematch inside one just carries on in the same room).
+      if (setup.room && !inRoomHere.value) {
+        lastJson = JSON.stringify(g);
+        createRoom('x01', lastJson, players.length);
+      }
     };
 
     const beginPlay = (starter) => {
@@ -404,7 +497,7 @@ export default {
     // One board at a time: the next player still to throw. Afterwards all darts on one board.
     const bullNext = computed(() => {
       if (g.phase !== 'bull' || !g.bull) return -1;
-      return g.sides.findIndex((s, i) => g.bull.active[i] && !g.bull.results[i]);
+      return g.sides.findIndex((s, i) => g.bull.active[i] && !g.bull.results[i] && (!inRoomHere.value || isMine(s.members[0])));
     });
     const bullSpots = computed(() => (g.bull && g.bull.results ? g.bull.results : [])
       .map((r, i) => (r && typeof r === 'object' && g.bull.active[i] ? { x: r.x, y: r.y, color: g.sides[i].color, name: g.sides[i].name || '?' } : null))
@@ -437,7 +530,15 @@ export default {
       return out;
     });
     const sideOfPlayer = (p) => Math.max(0, g.sides.findIndex(s => s.members.includes(p)));
-    const canEnter = computed(() => g.phase === 'play' && !g.legOver && !pendingDouble.value && !flash.value);
+    const canEnter = computed(() => g.phase === 'play' && !g.legOver && !pendingDouble.value && !flash.value
+      && (!inRoomHere.value || isMine(currentThrower.value)));
+    // Shared game: whose phone is it on, when it isn't this one.
+    const roomWait = computed(() => {
+      if (!inRoomHere.value || g.legOver) return '';
+      if (g.phase === 'play' && !isMine(currentThrower.value)) return `Venter på ${currentThrowerName.value} · ${ownerLabel(currentThrower.value)}`;
+      if (g.phase === 'bull' && bullNext.value < 0 && bullRes.value.status === 'waiting') return 'Venter på de andre telefoner …';
+      return '';
+    });
 
     const hint = (s) => {
       if (!shared.checkoutHints) return '';
@@ -624,6 +725,12 @@ export default {
       startMatch();
     };
     const toSetup = () => {
+      // Ending a shared game ends it on every phone.
+      if (inRoomHere.value) {
+        wasInRoom = false;
+        lastJson = '';
+        clearRoom();
+      }
       clearTimeout(flashTimer);
       flash.value = null;
       pendingDouble.value = null;
@@ -645,6 +752,7 @@ export default {
 
     return {
       local, shared, calcText, calcPlus, submitDarts,
+      inRoomHere, joinable, joinText, pickerOpen, pickerJoining, pickerNames, pickerColors, openJoin, openPlayers, onPicked, roomWait,
       g, setup, setupError, teamsOn, resumeCricket, openCricket, suggestions, backLink, currentScore, pendingDouble, flash, bullLabel, bullRes, current,
       currentThrower, currentThrowerName, ranks, queue, canEnter, statRows, voice,
       setCount, shuffle, addName, colorFor, startMatch, bullThrowerName, setBull, bullRethrow, bullStart, bullNext, bullSpots, bullText, ringOf,
@@ -1672,5 +1780,26 @@ button:disabled {
 .bull-wait.now {
   color: var(--c);
   font-weight: 700;
+}
+
+.room-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--soft);
+}
+
+.room-wait {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--soft);
 }
 </style>

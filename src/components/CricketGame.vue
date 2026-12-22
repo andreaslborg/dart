@@ -11,6 +11,10 @@
       </header>
 
       <p v-if="g.phase === 'setup'" class="wait-text">Henter kamp…</p>
+      <div v-if="g.mode === 'room' && inGame" class="room-bar lock-hide">
+        <span>Fælles kamp på flere telefoner</span>
+        <button type="button" class="link-btn small" @click="pickerOpen = true">Mine spillere</button>
+      </div>
 
       <!-- ===================== BULLS UP ===================== -->
       <div v-else-if="g.phase === 'bull'" class="bull">
@@ -257,6 +261,8 @@
       </template>
     </div>
 
+    <RoomPlayers v-if="pickerOpen" :names="playerNames" :colors="colors" @close="pickerOpen = false" @saved="pickerOpen = false" />
+
     <!-- Turn change flash (local games on one phone) -->
     <transition name="flash">
       <button v-if="flash" type="button" class="turn-flash" :style="{ '--c': flash.color }" @click="flash = null">
@@ -292,6 +298,10 @@ import {
   walkField, walkFields, bobsLabel, bobsValue, bobsPenalty, bobsVisitEnd, bobsNextTurn, BOBS_ROUNDS, walkFieldText, walkDartToHit,
 } from '@/games';
 import {
+  room, roomLoaded, watchRoom, inRoom, isMine, ownerLabel, roomState, writeRoomState, clearRoom,
+} from '@/room';
+import RoomPlayers from '@/components/RoomPlayers.vue';
+import {
   blankGame, normalize, buildCricketGame, loadLocal, saveLocal, originOf, autoOpen, ONLINE_PATH,
 } from '@/cricketStart';
 
@@ -301,7 +311,7 @@ const plain = (o) => JSON.parse(JSON.stringify(o));
 
 export default {
   name: 'CricketGame',
-  components: { LockButton, WalkBoard, WalkArcBoard, CricketDartboard, BullTap },
+  components: { LockButton, WalkBoard, WalkArcBoard, CricketDartboard, BullTap, RoomPlayers },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -312,9 +322,15 @@ export default {
     const saved = loadLocal();
     const lg = reactive(normalize(saved && saved.game));
     const og = reactive(blankGame());
+    // A shared game on several phones (room.js).
+    const rg = reactive(blankGame());
     const src = ref(route.query.src === 'online' || lg.phase === 'setup' ? 'online' : 'local');
     if (route.query.src === 'local') src.value = 'local';
-    const g = computed(() => (src.value === 'online' ? og : lg));
+    if (route.query.src === 'room') src.value = 'room';
+    const g = computed(() => {
+      if (src.value === 'room') return rg;
+      return src.value === 'online' ? og : lg;
+    });
     const origin = computed(() => originOf(g.value.mode));
     const cleanQuery = () => {
       const q = { ...route.query };
@@ -331,6 +347,15 @@ export default {
     let botTimer = null;
 
     const commit = () => {
+      if (src.value === 'room') {
+        // Bulls up can be entered on two phones at once: keep results the others already sent.
+        const remote = roomState();
+        if (rg.phase === 'bull' && remote && remote.phase === 'bull' && remote.bull && remote.bull.round === rg.bull.round) {
+          (remote.bull.results || []).forEach((r, i) => { if (r && !rg.bull.results[i]) rg.bull.results[i] = r; });
+        }
+        writeRoomState(JSON.stringify(plain(rg)));
+        return;
+      }
       if (src.value === 'online') {
         set(onlineRef, plain(og)).catch(err => console.error('Kunne ikke gemme online-spil:', err));
       } else {
@@ -346,7 +371,20 @@ export default {
     });
     let stopOnline = null;
     let firstOnline = true;
+    // Shared game: follow the room; when it ends (or this phone left it), back to Lokalt.
+    watchRoom();
+    watch([() => room.value, inRoom, roomLoaded], () => {
+      if (src.value !== 'room' || !roomLoaded.value) return;
+      const r = room.value;
+      if (!r || r.kind !== 'cricket' || !inRoom.value) {
+        goOrigin('room');
+        return;
+      }
+      const st = roomState();
+      if (st) Object.assign(rg, normalize(st));
+    }, { immediate: true });
     onMounted(() => {
+      if (src.value === 'room') return;
       if (src.value === 'local' && lg.phase === 'setup') { goOrigin(lg.mode); return; }
       stopOnline = onValue(onlineRef, (snap) => {
         Object.assign(og, normalize(snap.val()));
@@ -369,11 +407,17 @@ export default {
       const s = g.value;
       if (s.players[i] && s.players[i].bot) return false;
       if (s.mode === 'online') return i === mySeat.value;
+      if (s.mode === 'room') return isMine(i);
       return true;
     };
     // Online you only see the other result once you have chosen your own.
     const bullVisible = (i) => {
       const s = g.value;
+      if (s.mode === 'room') {
+        // Others' darts show once every player on this phone has entered theirs.
+        if (isMine(i)) return true;
+        return s.players.every((p, j) => !isMine(j) || !s.bull.active[j] || Boolean(s.bull.results[j]));
+      }
       if (s.mode !== 'online' || i === mySeat.value) return true;
       return !s.bull.active[mySeat.value] || Boolean(s.bull.results[mySeat.value]);
     };
@@ -414,7 +458,7 @@ export default {
     const targets = TARGETS;
     const isCutGame = computed(() => isCut(g.value));
     const inGame = computed(() => ['bull', 'play', 'done'].includes(g.value.phase));
-    const modeLabel = computed(() => ({ local: 'LOKALT', ai: 'AI', online: 'ONLINE' }[g.value.mode] || ''));
+    const modeLabel = computed(() => ({ local: 'LOKALT', ai: 'AI', online: 'ONLINE', room: 'FÆLLES' }[g.value.mode] || ''));
     const ranks = computed(() => {
       if (!g.value.players.length) return [];
       return g.value.game === 'cricket' ? standing(g.value) : gameStanding(g.value);
@@ -497,12 +541,14 @@ export default {
     const myTurn = computed(() => {
       const s = g.value;
       if (s.mode === 'online') return s.turn === mySeat.value;
+      if (s.mode === 'room') return isMine(s.turn);
       return !isBotTurn.value;
     });
     const canInput = computed(() => g.value.phase === 'play' && !g.value.legOver && myTurn.value && !botBusy.value && !flash.value);
     const turnTag = computed(() => {
       const s = g.value;
       if (s.mode === 'online') return s.turn === mySeat.value ? 'DIN TUR' : 'MODSTANDER';
+      if (s.mode === 'room') return isMine(s.turn) ? 'DIN TUR' : 'ANDEN TELEFON';
       if (isBotTurn.value) return 'BOT KASTER';
       return 'DIN TUR';
     });
@@ -510,6 +556,7 @@ export default {
       const s = g.value;
       if (s.legOver) return '';
       if (s.mode === 'online' && s.turn !== mySeat.value) return `Venter på at ${s.players[s.turn].name} kaster…`;
+      if (s.mode === 'room' && !isMine(s.turn)) return `Venter på ${s.players[s.turn].name} · ${ownerLabel(s.turn)}`;
       return '';
     });
     const allowed = (t) => targetAllowed(g.value, g.value.turn, t);
@@ -548,6 +595,7 @@ export default {
     const isMe = (i) => {
       const s = g.value;
       if (s.mode === 'online') return i === mySeat.value;
+      if (s.mode === 'room') return isMine(i);
       if (s.mode === 'ai') return !s.players[i].bot;
       return false;
     };
@@ -583,7 +631,7 @@ export default {
     // ---------- turn flow
     const showFlash = () => {
       const s = g.value;
-      if (s.mode !== 'local' || s.phase !== 'play' || s.legOver) return;
+      if (!(s.mode === 'local' || (s.mode === 'room' && isMine(s.turn))) || s.phase !== 'play' || s.legOver) return;
       clearTimeout(flashTimer);
       const sub = s.game === 'atc' ? `Kast på ${numLabel(currentNumber(s, s.turn))}`
         : s.game === 'walk' ? `Kast på ${walkField(s, s.turn).label}` : `${s.points[s.turn]} point`;
@@ -748,6 +796,9 @@ export default {
       if (s.mode === 'online') {
         try { return JSON.parse(s.undo[s.undo.length - 1]).by === mySeat.value; } catch (e) { return false; }
       }
+      if (s.mode === 'room') {
+        try { return isMine(JSON.parse(s.undo[s.undo.length - 1]).by); } catch (e) { return false; }
+      }
       if (s.mode === 'ai') return s.undo.some(u => { try { return !s.players[JSON.parse(u).by].bot; } catch (e) { return false; } });
       return true;
     });
@@ -859,6 +910,12 @@ export default {
       stopTimers();
       if (s.phase === 'play' && s.stats.some(st => st.darts > 0)) saveHistory();
       const mode = s.mode;
+      if (mode === 'room') {
+        // Ending a shared game ends it on every phone.
+        clearRoom();
+        goOrigin('room');
+        return;
+      }
       Object.assign(s, blankGame(), { mode });
       commit();
       goOrigin(mode);
@@ -867,6 +924,14 @@ export default {
     const leave = () => {
       if (g.value.mode === 'online' && inGame.value) autoOpen.suppressed = true;
     };
+
+    // Shared game: when the turn comes to a player on this phone, flash it here too.
+    watch(() => [rg.turn, rg.legNo, rg.phase], (now, before) => {
+      if (src.value !== 'room' || !before || (now[0] === before[0] && now[1] === before[1])) return;
+      showFlash();
+    });
+    const pickerOpen = ref(false);
+    const playerNames = computed(() => g.value.players.map(p => p.name));
 
     // "+40" pops up next to the score that rose and fades out after 5 seconds.
     const RISE_MS = 5000;
@@ -896,7 +961,7 @@ export default {
     });
 
     return {
-      g, local, skiveView, hitMissOnly, cellText, shNote, bobsLabel, strictNext, isCutGame, pageTitle, aimText, quick, enterQuick, shanghaiRows, roundScore, shanghaiNumber, numLabel, atcSeq, atcStatus, walkTotal, walkLabelOf, walkFields,
+      g, local, skiveView, pickerOpen, playerNames, hitMissOnly, cellText, shNote, bobsLabel, strictNext, isCutGame, pageTitle, aimText, quick, enterQuick, shanghaiRows, roundScore, shanghaiNumber, numLabel, atcSeq, atcStatus, walkTotal, walkLabelOf, walkFields,
       backLink, colors, mySeat, mult, flash, bullLabel, bullRes, targets, inGame, modeLabel, ranks, canInput, turnTag, waitText,
       lastVisitText, lastShown, recentHit, visitPoints, isMe, rise, riseShown, statRows, canUndo,
       beginPlay, canBull, bullVisible, setBull, bullRethrow, leave, bullNext, bullSpots, bullText, ringOf,
@@ -2318,5 +2383,29 @@ button:disabled {
 .bull-wait.now {
   color: var(--c);
   font-weight: 700;
+}
+
+.room-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--soft);
+}
+
+.link-btn.small {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
 }
 </style>

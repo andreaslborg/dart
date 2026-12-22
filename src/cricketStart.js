@@ -9,6 +9,7 @@
 import { getDatabase, ref as firebaseRef, set, push } from 'firebase/database';
 import { TARGETS, freshStats, freshLeg } from '@/cricket';
 import { freshGameLeg } from '@/games';
+import { createRoom } from '@/room';
 
 export const STORE_KEY = 'borgdart_cricket_v1';
 export const ONLINE_PATH = 'scores/cricket';
@@ -104,7 +105,7 @@ export function runningLocal(mode) {
 }
 
 // Where to go when a Cricket game is left or finished.
-export const originOf = (mode) => ({ local: '/lokalt', ai: '/ai' }[mode] || '/');
+export const originOf = (mode) => ({ local: '/lokalt', ai: '/ai', room: '/lokalt' }[mode] || '/');
 
 // Set when someone backs out of a running online game, so the scoreboard
 // doesn't throw them straight back in. Cleared when the game ends.
@@ -112,6 +113,12 @@ export const autoOpen = { suppressed: false };
 
 export async function startCricket(cfg, router, query) {
   const game = buildCricketGame(cfg);
+  if (cfg.mode === 'room') {
+    // A shared game on several phones: this phone starts it and is the host.
+    await createRoom('cricket', JSON.stringify(game), game.players.length);
+    router.push({ path: '/cricket', query: { ...(query || {}), src: 'room' } });
+    return;
+  }
   if (cfg.mode === 'online') {
     autoOpen.suppressed = false;
     await set(firebaseRef(getDatabase(), ONLINE_PATH), JSON.parse(JSON.stringify(game)));

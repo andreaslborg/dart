@@ -361,7 +361,7 @@ export default {
         .sort((a, b) => (b.wins - a.wins) || (b.matches - a.matches));
     });
     const cricketModeLabel = (m) => {
-      const mode = { local: 'Lokalt', ai: 'Mod AI', online: 'Online' }[m.mode] || 'Cricket';
+      const mode = { local: 'Lokalt', ai: 'Mod AI', online: 'Online', room: 'Flere telefoner' }[m.mode] || 'Cricket';
       if (m.game === 'shanghai') return `Shanghai · ${mode} · ${m.rounds || 7} runder`;
       if (m.game === 'bobs') return `Bob's 27 · ${mode}${{ noout: ' · alle runder', half: ' · halv straf' }[m.bobsMode] || ''}`;
       if (m.game === 'walk') return `${m.arc ? '11 til 6 rundt' : (m.reverse ? '6 til 11' : '11 til 6')} · ${mode}`;

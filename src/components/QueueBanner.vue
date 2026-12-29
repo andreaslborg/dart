@@ -2,7 +2,7 @@
   <div class="queue-banner" role="status" aria-live="polite">
     <span class="qb-text">
       <template v-if="countdown > 0">Indtaster <strong>{{ item.value }}</strong>{{ item.label ? ` for ${item.label}` : '' }} om {{ countdown }} …</template>
-      <template v-else>I kø: <strong>{{ item.value }}</strong>{{ item.label ? ` for ${item.label}` : '' }} · tastes ind når det bliver din tur</template>
+      <template v-else>I kø: <strong>{{ item.value }}</strong>{{ item.label ? ` for ${item.label}` : '' }} · tastes ind på din tur</template>
     </span>
     <button type="button" class="qb-btn" @click="$emit('clear')">{{ countdown > 0 ? 'Fortryd' : 'Fjern' }}</button>
   </div>
@@ -52,4 +52,8 @@ export default {
   font-weight: 700;
   cursor: pointer;
 }
+.qb-text {
+  line-height: 1.2;
+}
+
 </style>

@@ -287,4 +287,14 @@ html:not(.game-locked) #app {
   color: var(--text);
   margin: 0;
 }
+
+/* Queued X01 score: float over the header on the locked screen so the keypad keeps its room. */
+html.game-locked .queue-banner {
+  position: fixed;
+  top: max(6px, env(safe-area-inset-top));
+  left: 10px;
+  right: 10px;
+  z-index: 60;
+  box-shadow: 0 6px 20px var(--shadow);
+}
 </style>

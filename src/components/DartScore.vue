@@ -188,6 +188,7 @@
         </section>
 
         <EntryToggle class="lock-hide" />
+        <QueueBanner v-if="scoreQueue.queued.value" :item="scoreQueue.queued.value" :countdown="scoreQueue.countdown.value" @clear="scoreQueue.clear" />
         <template v-if="local.x01Entry !== 'darts'">
         <p v-if="calcText" class="calc-strip" aria-live="polite">{{ calcText }}</p>
         <div class="input-row">
@@ -211,12 +212,13 @@
           <button class="key" type="button" v-for="num in [7,8,9,4,5,6,1,2,3]" :key="num" @click="updateCurrentScore(num)">{{ num }}</button>
           <button class="key plus" type="button" aria-label="Plus: læg flere tal sammen" @click="calcPlus">+</button>
           <button class="key" type="button" @click="updateCurrentScore(0)">0</button>
-          <button class="key enter single" type="button" @click="submitScore">ENTER</button>
+          <button class="key enter single" :class="{ queue: queueMode }" type="button" @click="submitScore">{{ queueMode ? 'SÆT I KØ' : 'ENTER' }}</button>
         </div>
         </template>
         <DartEntry
           v-else
-          :remaining="turnRemaining" :double-out="shared.doubleOut" :disabled="!myTurnHere"
+          :remaining="queueMode ? myRemaining : turnRemaining" :double-out="shared.doubleOut"
+          :disabled="!myTurnHere && !queueMode" :queue="queueMode"
           @visit="submitDarts"
         />
 
@@ -279,12 +281,13 @@ import BullsUpPanel from '@/components/BullsUpPanel.vue';
 import VoiceInput from '@/components/VoiceInput.vue';
 import DartEntry from '@/components/DartEntry.vue';
 import EntryToggle from '@/components/EntryToggle.vue';
-import { useCalc } from '@/x01Entry';
+import { useCalc, useScoreQueue } from '@/x01Entry';
+import QueueBanner from '@/components/QueueBanner.vue';
 import { useVoiceInput } from '@/useVoiceInput';
 import { dialogState } from '@/dialog';
 import confetti from 'canvas-confetti';
 export default {
-  components: { AppMenu, BullsUpPanel, VoiceInput, LockButton, GamePicker, DartEntry, EntryToggle },
+  components: { AppMenu, BullsUpPanel, VoiceInput, LockButton, GamePicker, DartEntry, EntryToggle, QueueBanner },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -620,7 +623,15 @@ export default {
       }
 
       if ((playerNum === '1' && !isPlayer1Turn.value) || (playerNum === '2' && isPlayer1Turn.value)) {
-        showAlert('Vent til det er din tur.', { title: 'Ikke din tur, klovn!' });
+        // Not this phone's turn: put the score in the queue; it's entered 3 s after the turn comes here.
+        const v = parseInt(currentScore.value);
+        currentScore.value = '';
+        if (isNaN(v)) return;
+        if (v < 0 || v > 180) {
+          showAlert('En runde kan højst give 180.', { title: 'Ugyldig score' });
+          return;
+        }
+        scoreQueue.enqueue({ value: v, remaining: myRemaining.value, legs: player1Wins.value + player2Wins.value });
         return;
       }
       
@@ -1006,6 +1017,30 @@ export default {
     const calcText = computed(() => calc.text.value);
     const calcPlus = () => { buzz(); calc.plus(); };
     const turnRemaining = computed(() => (isPlayer1Turn.value ? totalScores.value.player1 : totalScores.value.player2));
+    // ---- queue: score entered while it's the opponent's turn
+    const seatHere = computed(() => (route.query.player === '1' || route.query.player === '2' ? route.query.player : ''));
+    const myRemaining = computed(() => (seatHere.value === '2' ? totalScores.value.player2 : totalScores.value.player1));
+    const queueMode = computed(() => Boolean(seatHere.value) && !matchEnded.value
+      && (seatHere.value === '1') !== Boolean(isPlayer1Turn.value));
+    const queueReady = computed(() => {
+      const p = seatHere.value;
+      if (!p || (p === '1') !== Boolean(isPlayer1Turn.value)) return false;
+      return !matchEnded.value && !pendingDouble.value && !dialogState.open && !bullsUp.value && !starterPrompt.value;
+    });
+    const scoreQueue = useScoreQueue({
+      ready: () => queueReady.value,
+      fire: (item) => {
+        // A new leg (or a changed score) since it was queued: don't enter it blindly.
+        if (item.remaining !== myRemaining.value || item.legs !== player1Wins.value + player2Wins.value) {
+          showAlert(`Din score i kø (${item.value}) blev ikke tastet ind, fordi stillingen har ændret sig.`, { title: 'Kø annulleret' });
+          return;
+        }
+        currentScore.value = String(item.value);
+        submitScore();
+      },
+    });
+    watch(matchEnded, (v) => { if (v) scoreQueue.clear(); });
+
     const submitDarts = (total) => {
       currentScore.value = String(total);
       submitScore();
@@ -1029,7 +1064,7 @@ export default {
     onUnmounted(() => { if (stopListening) stopListening(); });
 
     return { 
-      calcText, calcPlus, turnRemaining, submitDarts, local, myTurnHere,
+      calcText, calcPlus, turnRemaining, submitDarts, local, myTurnHere, scoreQueue, queueMode, myRemaining,
       totalScores, 
       currentScore, 
       submitScore, 
@@ -1870,6 +1905,14 @@ button {
 
 .key.enter:hover {
   background: var(--accent-hover);
+}
+
+.key.enter.queue,
+.key.enter.queue:hover {
+  background: var(--gold);
+  color: var(--on-gold);
+  font-size: 18px;
+  letter-spacing: 0.02em;
 }
 
 /* Settings */

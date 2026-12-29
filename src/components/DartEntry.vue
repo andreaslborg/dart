@@ -40,7 +40,7 @@
       <button type="button" class="key" aria-label="Fortryd pil" :disabled="disabled || !darts.length" @click="undo">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z" /><path d="M17 9l-5 6M12 9l5 6" /></svg>
       </button>
-      <button type="button" class="key enter" :disabled="disabled" @click="submit">ENTER</button>
+      <button type="button" class="key enter" :class="{ queue }" :disabled="disabled" @click="submit">{{ queue ? 'SÆT I KØ' : 'ENTER' }}</button>
     </div>
   </div>
 </template>
@@ -61,6 +61,8 @@ export default {
     doubleOut: { type: Boolean, default: true },
     disabled: { type: Boolean, default: false },
     color: { type: String, default: '' },
+    // Not this phone's turn: the visit goes in the queue (orange button).
+    queue: { type: Boolean, default: false },
   },
   emits: ['visit'],
   setup(props, { emit }) {
@@ -293,5 +295,11 @@ export default {
   color: var(--on-accent);
   font-size: 20px;
   font-weight: 800;
+}
+
+.de-pad .key.enter.queue {
+  background: var(--gold);
+  color: var(--on-gold);
+  font-size: 17px;
 }
 </style>

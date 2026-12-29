@@ -1,6 +1,6 @@
 // Helpers for entering an X01 visit: the "+" calculator for the normal keypad,
 // and dart-by-dart entry with the finish that's left.
-import { ref, computed } from 'vue';
+import { ref, computed, watch, onScopeDispose } from 'vue';
 
 // ---------- "+" calculator: 60 + 19 + 3 → 82 ----------
 // `current` is the page's own score ref (what's being typed now).
@@ -95,4 +95,46 @@ export function finishFor(rem, darts, doubleOut = true) {
     }
   }
   return null;
+}
+
+// ---------- queue: enter your score while it isn't your turn ----------
+// `ready(item)` turns true when the queued score may be entered.
+// Then it waits `delay` seconds (so you can still cancel) and calls fire(item).
+export function useScoreQueue({ ready, fire, delay = 3 }) {
+  const queued = ref(null); // { value, label?, player? }
+  const countdown = ref(0);
+  let timer = null;
+  const stop = () => {
+    clearInterval(timer);
+    timer = null;
+    countdown.value = 0;
+  };
+  const clear = () => {
+    stop();
+    queued.value = null;
+  };
+  const enqueue = (item) => {
+    stop();
+    queued.value = item;
+  };
+  // ready(item) → true when the queued item may be entered now
+  watch(() => Boolean(queued.value) && Boolean(ready(queued.value)), (ok) => {
+    if (!ok) {
+      if (timer) stop();
+      return;
+    }
+    if (timer) return;
+    countdown.value = delay;
+    timer = setInterval(() => {
+      countdown.value -= 1;
+      if (countdown.value <= 0) {
+        const item = queued.value;
+        stop();
+        queued.value = null;
+        if (item) fire(item);
+      }
+    }, 1000);
+  });
+  onScopeDispose(stop);
+  return { queued, countdown, enqueue, clear };
 }

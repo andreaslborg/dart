@@ -183,28 +183,30 @@
           <p v-if="roomWait" class="room-wait" aria-live="polite">{{ roomWait }}</p>
           <template v-if="g.phase === 'play'">
             <EntryToggle class="lock-hide" />
+            <QueueBanner v-if="scoreQueue.queued.value" :item="scoreQueue.queued.value" :countdown="scoreQueue.countdown.value" @clear="scoreQueue.clear" />
             <DartEntry
               v-if="local.x01Entry === 'darts'"
-              :remaining="g.remaining[g.turnSide]" :double-out="shared.doubleOut" :disabled="!canEnter" :color="current.color"
+              :remaining="queueMode ? g.remaining[queueTarget.side] : g.remaining[g.turnSide]" :double-out="shared.doubleOut"
+              :disabled="!canType" :queue="queueMode" :color="current.color"
               @visit="submitDarts"
             />
             <template v-else>
             <p v-if="calcText" class="calc-strip" aria-live="polite">{{ calcText }}</p>
             <div class="input-row">
-              <label class="score-field" :class="{ off: !canEnter }" :style="{ '--c': current.color }">
+              <label class="score-field" :class="{ off: !canType }" :style="{ '--c': current.color }">
                 <span class="score-label">SCORE</span>
-                <input v-model="currentScore" type="number" inputmode="none" placeholder="0" aria-label="Score" :disabled="!canEnter" @keyup.enter="submit">
+                <input v-model="currentScore" type="number" inputmode="none" placeholder="0" aria-label="Score" :disabled="!canType" @keyup.enter="submit">
               </label>
               <VoiceInput v-if="voice.enabled.value" :voice="voice" />
-              <button class="key delete" type="button" aria-label="Slet sidste tal" :disabled="!canEnter" @click="del">
+              <button class="key delete" type="button" aria-label="Slet sidste tal" :disabled="!canType" @click="del">
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z" /><path d="M17 9l-5 6M12 9l5 6" /></svg>
               </button>
             </div>
             <div class="keypad">
-              <button v-for="n in [7, 8, 9, 4, 5, 6, 1, 2, 3]" :key="n" class="key" type="button" :disabled="!canEnter" @click="press(n)">{{ n }}</button>
-              <button class="key plus" type="button" aria-label="Plus: læg flere tal sammen" :disabled="!canEnter" @click="calcPlus">+</button>
-              <button class="key" type="button" :disabled="!canEnter" @click="press(0)">0</button>
-              <button class="key enter single" type="button" :disabled="!canEnter" :style="{ '--c': current.color }" @click="submit">ENTER</button>
+              <button v-for="n in [7, 8, 9, 4, 5, 6, 1, 2, 3]" :key="n" class="key" type="button" :disabled="!canType" @click="press(n)">{{ n }}</button>
+              <button class="key plus" type="button" aria-label="Plus: læg flere tal sammen" :disabled="!canType" @click="calcPlus">+</button>
+              <button class="key" type="button" :disabled="!canType" @click="press(0)">0</button>
+              <button class="key enter single" :class="{ queue: queueMode }" type="button" :disabled="!canType" :style="{ '--c': current.color }" @click="submit">{{ queueMode ? 'SÆT I KØ' : 'ENTER' }}</button>
             </div>
             </template>
             <div class="actions">
@@ -278,7 +280,8 @@ import { useVoiceInput } from '@/useVoiceInput';
 import VoiceInput from '@/components/VoiceInput.vue';
 import DartEntry from '@/components/DartEntry.vue';
 import EntryToggle from '@/components/EntryToggle.vue';
-import { useCalc } from '@/x01Entry';
+import { useCalc, useScoreQueue } from '@/x01Entry';
+import QueueBanner from '@/components/QueueBanner.vue';
 import LockButton from '@/components/LockButton.vue';
 import GamePicker from '@/components/GamePicker.vue';
 import { startCricket, runningLocal } from '@/cricketStart';
@@ -297,7 +300,7 @@ const save = (v) => {
 const freshPlayerStats = () => ({ visits: [], doubleDarts: [], legDarts: [], checkouts: [], highestCheckout: 0 });
 
 export default {
-  components: { VoiceInput, LockButton, GamePicker, DartEntry, EntryToggle, BullTap, RoomPlayers },
+  components: { VoiceInput, LockButton, GamePicker, DartEntry, EntryToggle, BullTap, RoomPlayers, QueueBanner },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -624,8 +627,36 @@ export default {
       showFlash();
     };
 
+    // ---- queue (shared game): enter your score while another phone is throwing
+    const queueTarget = computed(() => {
+      if (!inRoomHere.value || g.phase !== 'play' || g.legOver || pendingDouble.value) return null;
+      if (isMine(currentThrower.value)) return null;
+      const n = g.sides.length;
+      for (let k = 1; k < n; k++) {
+        const side = (g.turnSide + k) % n;
+        const player = throwerOf(g.sides[side], g.sideThrows[side] || 0, g.legNo);
+        if (isMine(player)) return { side, player };
+      }
+      return null;
+    });
+    const queueMode = computed(() => Boolean(queueTarget.value));
+    const canType = computed(() => canEnter.value || queueMode.value);
+    const scoreQueue = useScoreQueue({
+      ready: (q) => canEnter.value && !dialogState.open && currentThrower.value === q.player,
+      fire: (item) => {
+        if (g.legNo !== item.legNo || g.remaining[item.side] !== item.remaining) {
+          showAlert(`Scoren i kø (${item.value}) blev ikke tastet ind, fordi stillingen har ændret sig.`, { title: 'Kø annulleret' });
+          return;
+        }
+        currentScore.value = String(item.value);
+        submit();
+      },
+    });
+    watch(inRoomHere, (v) => { if (!v) scoreQueue.clear(); });
+    watch(() => g.phase, (ph) => { if (ph !== 'play') scoreQueue.clear(); });
+
     const press = (n) => {
-      if (!canEnter.value || String(currentScore.value).length >= 3) return;
+      if (!canType.value || String(currentScore.value).length >= 3) return;
       buzz();
       currentScore.value = `${currentScore.value}${n}`;
     };
@@ -640,6 +671,24 @@ export default {
     };
 
     const submit = async () => {
+      if (!canEnter.value && queueMode.value) {
+        buzz();
+        calc.finalize();
+        const raw = String(currentScore.value).trim();
+        const v = parseInt(raw, 10);
+        currentScore.value = '';
+        if (raw === '' || Number.isNaN(v) || v < 0) return;
+        if (v > 180) {
+          await showAlert('En runde kan højst give 180 point.', { title: 'Duuude' });
+          return;
+        }
+        const t = queueTarget.value;
+        scoreQueue.enqueue({
+          value: v, player: t.player, side: t.side, legNo: g.legNo, remaining: g.remaining[t.side],
+          label: g.players[t.player].name,
+        });
+        return;
+      }
       if (!canEnter.value) return;
       buzz();
       calc.finalize();
@@ -754,7 +803,7 @@ export default {
       local, shared, calcText, calcPlus, submitDarts,
       inRoomHere, joinable, joinText, pickerOpen, pickerJoining, pickerNames, pickerColors, openJoin, openPlayers, onPicked, roomWait,
       g, setup, setupError, teamsOn, resumeCricket, openCricket, suggestions, backLink, currentScore, pendingDouble, flash, bullLabel, bullRes, current,
-      currentThrower, currentThrowerName, ranks, queue, canEnter, statRows, voice,
+      currentThrower, currentThrowerName, ranks, queue, canEnter, canType, queueMode, queueTarget, scoreQueue, statRows, voice,
       setCount, shuffle, addName, colorFor, startMatch, bullThrowerName, setBull, bullRethrow, bullStart, bullNext, bullSpots, bullText, ringOf,
       hint, recent, playerAvg, sideOfPlayer, press, del, submit, answerDouble, undoVisit, nextLeg, rematch, toSetup, quitMatch,
     };
@@ -1775,6 +1824,13 @@ button:disabled {
 
 .keypad .key.enter.single {
   grid-column: auto;
+}
+
+.key.enter.queue {
+  background: var(--gold);
+  color: var(--on-gold);
+  font-size: 18px;
+  letter-spacing: 0.02em;
 }
 
 .bull-wait.now {

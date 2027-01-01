@@ -87,7 +87,7 @@
               <component :is="t.id ? 'router-link' : 'div'" v-for="t in tiles" :key="t.label" class="tile" :class="{ linked: t.id }" :to="t.id ? matchLink(t.id) : undefined">
                 <span class="tile-value" :class="{ gold: t.gold }">{{ t.value }}</span>
                 <span class="tile-label">{{ t.label }}<span v-if="t.id" class="go" aria-hidden="true">›</span></span>
-              </div>
+              </component>
             </div>
           </section>
 

@@ -126,7 +126,7 @@
               <button class="name" type="button" title="Skift navn" @click="changePlayerName(focusView.me.n)">{{ focusView.me.name }}</button>
               <span class="focus-avg">AVG <strong>{{ fmt(focusView.me.avg) }}</strong></span>
             </div>
-            <span v-if="legStarter === focusView.me.n" class="starter-tag">STARTER LEG {{ legNumber }}</span>
+            <span v-if="legStarter === focusView.me.n" class="starter-tag">STARTER LEG {{ starterLegNo }}</span>
             <div class="focus-main">
               <div class="focus-score">{{ focusView.me.score }}</div>
               <div v-if="focusView.me.checkout && shared.checkoutHints" class="focus-co">
@@ -154,7 +154,7 @@
           <div class="player-card" :class="{ active: isPlayer1Turn }">
             <div v-if="isPlayer1Turn" class="turn-tag">DIN TUR</div>
             <button class="name" type="button" title="Skift navn" @click="changePlayerName(1)">{{ player1Name }}</button>
-            <span v-if="legStarter === 1" class="starter-tag">STARTER LEG {{ legNumber }}</span>
+            <span v-if="legStarter === 1" class="starter-tag">STARTER LEG {{ starterLegNo }}</span>
             <div class="score" :class="{ long: String(totalScores.player1).length > 3 }">{{ totalScores.player1 }}</div>
             <div class="checkout-row">
               <span v-if="player1Checkout && shared.checkoutHints" class="checkout" :class="{ none: player1Checkout === 'No checkout' }">{{ formatCheckout(player1Checkout) }}</span>
@@ -185,7 +185,7 @@
           <div class="player-card" :class="{ active: !isPlayer1Turn }">
             <div v-if="!isPlayer1Turn" class="turn-tag">DIN TUR</div>
             <button class="name" type="button" title="Skift navn" @click="changePlayerName(2)">{{ player2Name }}</button>
-            <span v-if="legStarter === 2" class="starter-tag">STARTER LEG {{ legNumber }}</span>
+            <span v-if="legStarter === 2" class="starter-tag">STARTER LEG {{ starterLegNo }}</span>
             <div class="score" :class="{ long: String(totalScores.player2).length > 3 }">{{ totalScores.player2 }}</div>
             <div class="checkout-row">
               <span v-if="player2Checkout && shared.checkoutHints" class="checkout" :class="{ none: player2Checkout === 'No checkout' }">{{ formatCheckout(player2Checkout) }}</span>
@@ -838,6 +838,10 @@ export default {
       const leg = hasWinner.value ? legsDone : legsDone + 1;
       return { pill: `SET ${setsDone + 1} · LEG ${leg}`, next: `Start leg ${legsDone + 1}` };
     });
+    // Leg number on the starter tag: leg in the set when playing sets.
+    const starterLegNo = computed(() => (setsOn.value
+      ? (player1SetLegs.value || 0) + (player2SetLegs.value || 0) + 1
+      : legNumber.value));
     const lastMatchPts = computed(() => {
       const m = lastMatch.value;
       if (!m) return [0, 0];
@@ -1150,7 +1154,7 @@ export default {
       deleteLastNum,
       player1Wins,
       player2Wins,
-      player1Sets, player2Sets, player1SetLegs, player2SetLegs, setsOn, setView, lastMatchPts,
+      player1Sets, player2Sets, player1SetLegs, player2SetLegs, setsOn, setView, lastMatchPts, starterLegNo,
       resetWins,
       lastTurnScorePlayer1,
       lastTurnScorePlayer2,

@@ -558,7 +558,7 @@ export default {
         startedAt: data.matchStartedAt || Date.now(),
         updatedAt: Date.now(),
         startScore: data.startScore || 501,
-        ...(shared.setsToWin ? { setsToWin: shared.setsToWin } : {}),
+        ...(shared.setsToWin ? { setsToWin: shared.setsToWin } : (shared.legsToWin ? { legsToWin: shared.legsToWin } : {})),
         players: {
           p1: buildPlayerSnapshot({
             name: data.player1Name || 'Player 1',

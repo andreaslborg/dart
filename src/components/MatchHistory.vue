@@ -84,9 +84,9 @@
               </select>
             </label>
             <div class="tiles">
-              <div v-for="t in tiles" :key="t.label" class="tile">
+              <component :is="t.id ? 'router-link' : 'div'" v-for="t in tiles" :key="t.label" class="tile" :class="{ linked: t.id }" :to="t.id ? matchLink(t.id) : undefined">
                 <span class="tile-value" :class="{ gold: t.gold }">{{ t.value }}</span>
-                <span class="tile-label">{{ t.label }}</span>
+                <span class="tile-label">{{ t.label }}<span v-if="t.id" class="go" aria-hidden="true">›</span></span>
               </div>
             </div>
           </section>
@@ -128,7 +128,7 @@
           <section class="block">
             <h2 class="section-title">KAMPE</h2>
             <ul class="matches">
-              <li v-for="e in profileListNewest" :key="'pm-' + e.id" class="match">
+              <li v-for="e in profileListNewest" :key="'pm-' + e.id" class="match linked" role="link" tabindex="0" @click="openMatch(e.id)" @keydown.enter="openMatch(e.id)">
                 <div class="match-head">
                   <span class="match-date">{{ formatDate(e.date) }} · {{ e.startScore }}</span>
                   <span class="result-tag" :class="e.result">{{ e.result === 'win' ? 'SEJR' : (e.result === 'loss' ? 'TAB' : 'UAFGJORT') }}</span>
@@ -210,11 +210,11 @@
         <section class="block">
           <h2 class="section-title">REKORDER</h2>
           <div class="records">
-            <div v-for="r in recordCards" :key="r.label" class="record">
+            <component :is="r.id ? 'router-link' : 'div'" v-for="r in recordCards" :key="r.label" class="record" :class="{ linked: r.id }" :to="r.id ? matchLink(r.id) : undefined">
               <div class="record-label">{{ r.label }}</div>
               <div class="record-value" :class="{ gold: r.gold }">{{ r.value }}</div>
-              <div class="record-who">{{ r.who }}</div>
-            </div>
+              <div class="record-who">{{ r.who }}<span v-if="r.id" class="go" aria-hidden="true"> ›</span></div>
+            </component>
           </div>
         </section>
 
@@ -222,12 +222,12 @@
         <section class="block">
           <h2 class="section-title">KAMPE</h2>
           <ul class="matches">
-            <li v-for="m in matches" :key="m.id" class="match">
+            <li v-for="m in matches" :key="m.id" class="match linked" role="link" tabindex="0" @click="openMatch(m.id)" @keydown.enter="openMatch(m.id)">
               <div class="match-head">
                 <span class="match-date">{{ formatDate(m.startedAt) }} · {{ m.startScore || 501 }}<template v-if="m.mode === 'local'"> · {{ m.teams ? 'Hold' : 'Lokalt' }}</template></span>
                 <span class="match-tools">
                   <span v-if="m.id === currentMatchId" class="live-tag">I GANG</span>
-                  <button type="button" class="delete" :aria-label="'Slet kamp ' + formatDate(m.startedAt)" @click="deleteMatch(m)">
+                  <button type="button" class="delete" :aria-label="'Slet kamp ' + formatDate(m.startedAt)" @click.stop="deleteMatch(m)">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /></svg>
                     Slet
                   </button>
@@ -269,7 +269,7 @@
 
 <script>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { getDatabase, ref as firebaseRef, onValue, remove, update } from 'firebase/database';
 import {
   matchList, playerNames, headToHead, records, average, formatNumber, formatPct, formatDate, normalizeName,
@@ -301,6 +301,7 @@ export default {
   components: { PlayerChart },
   setup() {
     const route = useRoute();
+    const router = useRouter();
     const database = getDatabase();
     const tab = ref('overview');
     const metric = ref('avg');
@@ -428,11 +429,11 @@ export default {
         { label: 'Kampe', value: s.matches },
         { label: 'Sejre', value: s.matches ? `${s.wins} (${s.winPct}%)` : '–' },
         { label: 'Gennemsnit', value: formatNumber(s.average) },
-        { label: 'Bedste kamp', value: formatNumber(s.bestAverage) },
+        { label: 'Bedste kamp', value: formatNumber(s.bestAverage), id: s.ids.bestAverage },
         { label: '180', value: s.n180 },
         { label: 'Checkout %', value: formatPct(s.checkouts, s.doubleDarts) },
-        { label: 'Højeste checkout', value: s.highestCheckout || '–', gold: true },
-        { label: 'Bedste leg (501)', value: s.bestLeg !== null ? `${s.bestLeg} darts` : '–' },
+        { label: 'Højeste checkout', value: s.highestCheckout || '–', gold: true, id: s.ids.highestCheckout },
+        { label: 'Bedste leg (501)', value: s.bestLeg !== null ? `${s.bestLeg} darts` : '–', id: s.ids.bestLeg },
       ];
     });
 
@@ -470,10 +471,10 @@ export default {
       const r = records(matches.value);
       const who = (rec) => (rec ? `${rec.name} · ${formatDate(rec.date)}` : 'Ingen endnu');
       return [
-        { label: 'Højeste checkout', value: r.highestCheckout ? r.highestCheckout.value : '–', who: who(r.highestCheckout), gold: true },
-        { label: 'Bedste leg (501)', value: r.bestLeg ? `${r.bestLeg.value} darts` : '–', who: who(r.bestLeg) },
-        { label: 'Højeste kampgns.', value: r.bestAverage ? formatNumber(r.bestAverage.value) : '–', who: who(r.bestAverage) },
-        { label: 'Flest 180 i en kamp', value: r.most180 ? r.most180.value : '–', who: who(r.most180) },
+        { label: 'Højeste checkout', value: r.highestCheckout ? r.highestCheckout.value : '–', who: who(r.highestCheckout), gold: true, id: r.highestCheckout && r.highestCheckout.id },
+        { label: 'Bedste leg (501)', value: r.bestLeg ? `${r.bestLeg.value} darts` : '–', who: who(r.bestLeg), id: r.bestLeg && r.bestLeg.id },
+        { label: 'Højeste kampgns.', value: r.bestAverage ? formatNumber(r.bestAverage.value) : '–', who: who(r.bestAverage), id: r.bestAverage && r.bestAverage.id },
+        { label: 'Flest 180 i en kamp', value: r.most180 ? r.most180.value : '–', who: who(r.most180), id: r.most180 && r.most180.id },
       ];
     });
 
@@ -498,6 +499,10 @@ export default {
       const leaders = sides.filter(x => x.pts === top).length;
       return sides.map(x => ({ ...x, won: x.pts === top && leaders === 1 })).sort((a, b) => b.pts - a.pts);
     };
+
+    // The match page keeps the query (seat etc.) so "back" lands here again.
+    const matchLink = (id) => ({ path: `/kamp/${id}`, query: route.query });
+    const openMatch = (id) => { if (id) router.push(matchLink(id)); };
 
     const deleteMatch = async (m) => {
       const label = isOneVsOne(m)
@@ -537,7 +542,7 @@ export default {
 
     return {
       loading, matches, names, playerA, playerB, h2h, h2hRows, recordCards,
-      currentMatchId, backLink, deleteMatch, deleteAll, formatDate, formatNumber, average, matchPoints, shownScore,
+      currentMatchId, backLink, matchLink, openMatch, deleteMatch, deleteAll, formatDate, formatNumber, average, matchPoints, shownScore,
       cricketMatches, cricketTable, cricketModeLabel, deleteCricket,
       otherGame, otherFamilies, otherFamily, familyMatches, familyNames, familyStat,
       tab, metric, profileName, onProfilePick, isOneVsOne, matchSides, profileListNewest, tiles, chartPoints, badges, earnedCount, iconPaths: ICON_PATHS,
@@ -1127,6 +1132,25 @@ select {
   font-weight: 800;
   font-size: 34px;
   line-height: 1;
+}
+
+.linked {
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s;
+}
+
+.linked:hover,
+.linked:focus-visible {
+  background: var(--key2);
+}
+
+.go {
+  color: var(--accent);
+  font-weight: 700;
+  margin-left: 4px;
 }
 
 .record-value.gold {

@@ -390,7 +390,7 @@ export default {
         startScore: g.startScore,
         mode: 'ai',
         level: g.level,
-        ...(g.setsToWin ? { setsToWin: g.setsToWin } : {}),
+        ...(g.setsToWin ? { setsToWin: g.setsToWin } : { legsToWin: g.legsToWin }),
         players: { p1: snap('me', g.myName), p2: snap('bot', g.botName) },
       }).catch(err => console.error('Kunne ikke gemme kamp:', err));
     };

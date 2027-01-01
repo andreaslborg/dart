@@ -620,6 +620,8 @@ export default {
       });
       const record = { startedAt: g.startedAt, updatedAt: Date.now(), startScore: g.startScore, mode: 'local', players };
       if (g.setsToWin) record.setsToWin = g.setsToWin;
+      else if (g.legsToWin) record.legsToWin = g.legsToWin;
+      if (inRoomHere.value) record.room = true;
       if (g.teams) record.teams = g.teams;
       set(firebaseRef(database, `history/matches/${g.matchId}`), record).catch(err => console.error('Kunne ikke gemme kamp:', err));
     };

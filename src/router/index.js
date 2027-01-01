@@ -5,6 +5,7 @@ import VsAI from '../components/VsAI.vue';
 import SettingsPage from '../components/SettingsPage.vue';
 import LocalGame from '../components/LocalGame.vue';
 import CricketGame from '../components/CricketGame.vue';
+import MatchPage from '../components/MatchPage.vue';
 
 const routes = [
   {
@@ -16,6 +17,11 @@ const routes = [
     path: '/historik',
     name: 'Historik',
     component: MatchHistory,
+  },
+  {
+    path: '/kamp/:id',
+    name: 'Kamp',
+    component: MatchPage,
   },
   {
     path: '/ai',

@@ -24,6 +24,8 @@ export function buildPlayerSnapshot({ name, legs, sets, setScores, highestChecko
     checkouts: checkouts || [],
     doubleDarts: sum(doubleDarts || []),
     legDarts: legDarts || [],
+    // Every visit score in order (for the match page: score bands and the visit curve).
+    visitScores: [...setScores],
   };
   // Sets matches also keep the sets won (the winner is decided by sets).
   if (typeof sets === 'number') out.sets = sets;
@@ -133,11 +135,13 @@ export function records(matches) {
   const best = {
     highestCheckout: null, bestLeg: null, bestAverage: null, most180: null, highScore: null,
   };
+  let matchId = null;
   const consider = (key, value, name, date, better) => {
     if (value === null || value === undefined || value === 0) return;
-    if (!best[key] || better(value, best[key].value)) best[key] = { value, name: (name || '').trim(), date };
+    if (!best[key] || better(value, best[key].value)) best[key] = { value, name: (name || '').trim(), date, id: matchId };
   };
   for (const m of matches) {
+    matchId = m.id || null;
     // Bots from "Spil mod AI" don't count towards the records.
     const humans = m.mode === 'ai' ? [m.players.p1] : allPlayers(m);
     for (const p of humans) {
@@ -209,6 +213,8 @@ export function playerSummary(list) {
     matches: list.length, wins: 0, losses: 0, draws: 0, legsWon: 0, legsLost: 0,
     visits: 0, scored: 0, n180: 0, n140: 0, n100: 0, highScore: 0, highestCheckout: 0,
     checkouts: 0, doubleDarts: 0, bestLeg: null, bestAverage: null,
+    // Which match each best came from (for links to the match page).
+    ids: { bestLeg: null, bestAverage: null, highestCheckout: null, highScore: null },
   };
   for (const e of list) {
     const p = e.me;
@@ -222,12 +228,14 @@ export function playerSummary(list) {
     s.n180 += p.n180 || 0;
     s.n140 += p.n140 || 0;
     s.n100 += p.n100 || 0;
-    s.highScore = Math.max(s.highScore, p.highScore || 0);
-    s.highestCheckout = Math.max(s.highestCheckout, p.highestCheckout || 0);
+    if ((p.highScore || 0) > s.highScore) { s.highScore = p.highScore; s.ids.highScore = e.id; }
+    if ((p.highestCheckout || 0) > s.highestCheckout) { s.highestCheckout = p.highestCheckout; s.ids.highestCheckout = e.id; }
     s.checkouts += (p.checkouts || []).length;
     s.doubleDarts += p.doubleDarts || 0;
-    for (const d of legDartsFor(p, e.startScore)) s.bestLeg = s.bestLeg === null ? d : Math.min(s.bestLeg, d);
-    if ((p.visits || 0) >= 9 && e.avg !== null) s.bestAverage = s.bestAverage === null ? e.avg : Math.max(s.bestAverage, e.avg);
+    for (const d of legDartsFor(p, e.startScore)) {
+      if (s.bestLeg === null || d < s.bestLeg) { s.bestLeg = d; s.ids.bestLeg = e.id; }
+    }
+    if ((p.visits || 0) >= 9 && e.avg !== null && (s.bestAverage === null || e.avg > s.bestAverage)) { s.bestAverage = e.avg; s.ids.bestAverage = e.id; }
   }
   s.average = average(s.scored, s.visits);
   s.winPct = s.matches ? Math.round((s.wins / s.matches) * 100) : null;

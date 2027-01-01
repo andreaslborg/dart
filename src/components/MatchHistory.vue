@@ -432,7 +432,7 @@ export default {
         { label: '180', value: s.n180 },
         { label: 'Checkout %', value: formatPct(s.checkouts, s.doubleDarts) },
         { label: 'Højeste checkout', value: s.highestCheckout || '–', gold: true },
-        { label: 'Bedste leg', value: s.bestLeg !== null ? `${s.bestLeg} darts` : '–' },
+        { label: 'Bedste leg (501)', value: s.bestLeg !== null ? `${s.bestLeg} darts` : '–' },
       ];
     });
 
@@ -462,7 +462,7 @@ export default {
         { label: 'Højeste score', a: a.highScore || '–', b: b.highScore || '–', winner: higher(a.highScore, b.highScore) },
         { label: 'Højeste checkout', a: a.highestCheckout || '–', b: b.highestCheckout || '–', winner: higher(a.highestCheckout, b.highestCheckout) },
         { label: 'Checkout %', a: formatPct(a.checkouts, a.doubleDarts), b: formatPct(b.checkouts, b.doubleDarts), winner: higher(pctA, pctB) },
-        { label: 'Bedste leg', a: a.bestLeg !== null ? `${a.bestLeg} darts` : '–', b: b.bestLeg !== null ? `${b.bestLeg} darts` : '–', winner: lower(a.bestLeg, b.bestLeg) },
+        { label: 'Bedste leg (501)', a: a.bestLeg !== null ? `${a.bestLeg} darts` : '–', b: b.bestLeg !== null ? `${b.bestLeg} darts` : '–', winner: lower(a.bestLeg, b.bestLeg) },
       ];
     });
 
@@ -471,7 +471,7 @@ export default {
       const who = (rec) => (rec ? `${rec.name} · ${formatDate(rec.date)}` : 'Ingen endnu');
       return [
         { label: 'Højeste checkout', value: r.highestCheckout ? r.highestCheckout.value : '–', who: who(r.highestCheckout), gold: true },
-        { label: 'Bedste leg', value: r.bestLeg ? `${r.bestLeg.value} darts` : '–', who: who(r.bestLeg) },
+        { label: 'Bedste leg (501)', value: r.bestLeg ? `${r.bestLeg.value} darts` : '–', who: who(r.bestLeg) },
         { label: 'Højeste kampgns.', value: r.bestAverage ? formatNumber(r.bestAverage.value) : '–', who: who(r.bestAverage) },
         { label: 'Flest 180 i en kamp', value: r.most180 ? r.most180.value : '–', who: who(r.most180) },
       ];

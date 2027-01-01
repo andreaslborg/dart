@@ -33,6 +33,10 @@ export function buildPlayerSnapshot({ name, legs, sets, setScores, highestChecko
 // Who won: sets first (in sets matches), then legs.
 export const matchPoints = (p) => (typeof (p && p.sets) === 'number' ? p.sets * 1000 : 0) + ((p && p.legs) || 0);
 
+// Leg lengths (darts) only mean something in 501, so best leg and the quick-leg badges only count 501 legs.
+export const LEG_STATS_SCORE = 501;
+export const legDartsFor = (p, startScore) => ((startScore || 501) === LEG_STATS_SCORE ? (p && p.legDarts) || [] : []);
+
 export const average = (scored, visits) => (visits > 0 ? scored / visits : null);
 
 export const formatNumber = (n, digits = 1) => {
@@ -80,7 +84,7 @@ const emptyTotals = () => ({
   checkouts: 0, doubleDarts: 0, bestLeg: null, legDarts: [],
 });
 
-const addTo = (t, p, wonMatch) => {
+const addTo = (t, p, wonMatch, startScore) => {
   t.matches += 1;
   t.matchWins += wonMatch ? 1 : 0;
   t.legs += p.legs || 0;
@@ -93,7 +97,7 @@ const addTo = (t, p, wonMatch) => {
   t.highestCheckout = Math.max(t.highestCheckout, p.highestCheckout || 0);
   t.checkouts += (p.checkouts || []).length;
   t.doubleDarts += p.doubleDarts || 0;
-  for (const d of p.legDarts || []) {
+  for (const d of legDartsFor(p, startScore)) {
     t.legDarts.push(d);
     t.bestLeg = t.bestLeg === null ? d : Math.min(t.bestLeg, d);
   }
@@ -117,8 +121,8 @@ export function headToHead(matches, nameA, nameB) {
     const la = matchPoints(pa);
     const lb = matchPoints(pb);
     if (la === lb) res.draws += 1;
-    addTo(res.a, pa, la > lb);
-    addTo(res.b, pb, lb > la);
+    addTo(res.a, pa, la > lb, m.startScore);
+    addTo(res.b, pb, lb > la, m.startScore);
     res.matches.push(m);
   }
   return res;
@@ -143,7 +147,8 @@ export function records(matches) {
       consider('most180', p.n180, p.name, m.startedAt, (x, y) => x > y);
       // Only count averages from matches with a meaningful number of visits.
       if ((p.visits || 0) >= 9) consider('bestAverage', avg, p.name, m.startedAt, (x, y) => x > y);
-      const legBest = (p.legDarts || []).length ? Math.min(...p.legDarts) : null;
+      const ld = legDartsFor(p, m.startScore);
+      const legBest = ld.length ? Math.min(...ld) : null;
       consider('bestLeg', legBest, p.name, m.startedAt, (x, y) => x < y);
     }
   }
@@ -221,7 +226,7 @@ export function playerSummary(list) {
     s.highestCheckout = Math.max(s.highestCheckout, p.highestCheckout || 0);
     s.checkouts += (p.checkouts || []).length;
     s.doubleDarts += p.doubleDarts || 0;
-    for (const d of p.legDarts || []) s.bestLeg = s.bestLeg === null ? d : Math.min(s.bestLeg, d);
+    for (const d of legDartsFor(p, e.startScore)) s.bestLeg = s.bestLeg === null ? d : Math.min(s.bestLeg, d);
     if ((p.visits || 0) >= 9 && e.avg !== null) s.bestAverage = s.bestAverage === null ? e.avg : Math.max(s.bestAverage, e.avg);
   }
   s.average = average(s.scored, s.visits);
@@ -231,7 +236,7 @@ export function playerSummary(list) {
 
 // ------------------------------------------------------------- badges ----
 
-const legsAtMost = (n) => (e) => (e.me.legDarts || []).some(d => d <= n);
+const legsAtMost = (n) => (e) => legDartsFor(e.me, e.startScore).some(d => d <= n);
 const tons = (p) => (p.n100 || 0) + (p.n140 || 0) + (p.n180 || 0);
 const beatBot = (levels) => (e) => e.mode === 'ai' && e.result === 'win' && levels.includes(e.level);
 

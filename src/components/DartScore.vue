@@ -108,6 +108,9 @@
         <template v-else>
         <div v-if="hasWinner" class="winner-banner">
           <span>{{ scoreboardTitle }}</span>
+          <button v-if="matchOver" type="button" class="next-leg ghost" @click="continueMatch">
+            Spil videre
+          </button>
           <button v-if="matchOver" type="button" class="next-leg" @click="resetWins">
             Ny kamp
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
@@ -172,14 +175,14 @@
             <div class="legs-sep"></div>
             <div class="legs-num" :class="{ lead: player2Sets > player1Sets }">{{ player2Sets }}</div>
             <div class="legs-sub">{{ player2SetLegs }} {{ player2SetLegs === 1 ? 'leg' : 'legs' }}</div>
-            <div class="legs-label">TIL {{ shared.setsToWin }}</div>
+            <div class="legs-label">{{ playOn ? 'VIDERE' : `TIL ${shared.setsToWin}` }}</div>
           </div>
           <div v-else class="legs">
             <div class="legs-label">LEGS</div>
             <div class="legs-num" :class="{ lead: player1Wins > player2Wins }">{{ player1Wins }}</div>
             <div class="legs-sep"></div>
             <div class="legs-num" :class="{ lead: player2Wins > player1Wins }">{{ player2Wins }}</div>
-            <div v-if="shared.legsToWin" class="legs-label">TIL {{ shared.legsToWin }}</div>
+            <div v-if="shared.legsToWin" class="legs-label">{{ playOn ? 'VIDERE' : `TIL ${shared.legsToWin}` }}</div>
           </div>
 
           <div class="player-card" :class="{ active: !isPlayer1Turn }">
@@ -331,6 +334,7 @@ export default {
     const player2Sets = ref(0);
     const player1SetLegs = ref(0);
     const player2SetLegs = ref(0);
+    const playOn = ref(false); // match decided, but the players chose to keep playing
     const player1Checkout = ref("");
     const player2Checkout = ref(""); 
     const player1Scores = ref([]); 
@@ -596,6 +600,7 @@ export default {
           player1Sets.value = data.player1Sets || 0;
           player2Sets.value = data.player2Sets || 0;
           player1SetLegs.value = data.player1SetLegs || 0;
+          playOn.value = Boolean(data.playOn);
           player2SetLegs.value = data.player2SetLegs || 0;
           player1Checkout.value = data.player1Checkout || "";
           player2Checkout.value = data.player2Checkout || "";
@@ -722,7 +727,7 @@ export default {
           legs: [player1Wins.value || 0, player2Wins.value || 0],
           sets: [player1Sets.value || 0, player2Sets.value || 0],
           setLegs: [player1SetLegs.value || 0, player2SetLegs.value || 0],
-        }, playerNum === '1' ? 0 : 1, { legsToWin: shared.legsToWin || 0, setsToWin: shared.setsToWin || 0 });
+        }, playerNum === '1' ? 0 : 1, { legsToWin: shared.legsToWin || 0, setsToWin: shared.setsToWin || 0, playOn: playOn.value });
         const updatedWins = r.legs[playerNum === '1' ? 0 : 1];
         const wonMatch = r.matchWon;
         const winAnnouncement = wonMatch ? `${winnerName} vandt kampen!` : (r.setWon ? `${winnerName} vandt sættet!` : `${winnerName} vandt!`);
@@ -810,7 +815,7 @@ export default {
     const starterForLeg = (legNo, starter) => (legNo % 2 === 1 ? starter : (starter === 1 ? 2 : 1));
     const setsOn = computed(() => (shared.setsToWin || 0) > 0);
     const matchOver = computed(() => {
-      if (!hasWinner.value) return false;
+      if (!hasWinner.value || playOn.value) return false;
       if (setsOn.value) return Math.max(player1Sets.value || 0, player2Sets.value || 0) >= shared.setsToWin;
       return shared.legsToWin > 0 && Math.max(player1Wins.value || 0, player2Wins.value || 0) >= shared.legsToWin;
     });
@@ -880,6 +885,12 @@ export default {
       update(dbRef, { isPlayer1Turn: !isPlayer1Turn.value });
     };
 
+    // Keep playing in the same match after it's decided: no end, the history record stays open.
+    const continueMatch = async () => {
+      await update(dbRef, { playOn: true });
+      startLeg(startScore.value);
+    };
+
     const resetWins = async () => {
       if (await showConfirm('Den nuværende kamp er gemt i historikken.', { title: 'Start ny kamp?', confirmText: 'Ny kamp' })) {
         starterPrompt.value = { type: 'match', score: shared.defaultStartScore || 501, game: 'x01', order: 'free' };
@@ -895,6 +906,7 @@ export default {
       player2Sets: 0,
       player1SetLegs: 0,
       player2SetLegs: 0,
+      playOn: false,
       player1Checkout: '',
       player2Checkout: '',
       lastTurnScorePlayer1: 0,
@@ -1154,7 +1166,7 @@ export default {
       deleteLastNum,
       player1Wins,
       player2Wins,
-      player1Sets, player2Sets, player1SetLegs, player2SetLegs, setsOn, setView, lastMatchPts, starterLegNo,
+      player1Sets, player2Sets, player1SetLegs, player2SetLegs, setsOn, setView, lastMatchPts, starterLegNo, continueMatch, playOn,
       resetWins,
       lastTurnScorePlayer1,
       lastTurnScorePlayer2,
@@ -1355,6 +1367,21 @@ button {
 
 .next-leg:hover {
   background: var(--key2);
+}
+
+.next-leg.ghost {
+  background: transparent;
+  color: inherit;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.winner-banner:has(.next-leg.ghost) {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.winner-banner:has(.next-leg.ghost) > span {
+  flex: 1 0 100%;
 }
 
 .starter-tag {

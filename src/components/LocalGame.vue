@@ -132,6 +132,10 @@
         <template v-else>
           <div v-if="g.phase === 'done'" class="banner" :style="{ '--c': g.sides[g.lastLegWinner].color }">
             <span>{{ g.sides[g.lastLegWinner].name }} vandt kampen!</span>
+            <button v-if="canContinue" type="button" class="next-leg" @click="continueMatch">
+              Spil videre
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+            </button>
           </div>
           <div v-else-if="g.legOver" class="banner" :style="{ '--c': g.sides[g.lastLegWinner].color }">
             <span>{{ g.sides[g.lastLegWinner].name }} vandt {{ g.setJustWon ? `sættet · sets ${setScoreText}` : `leg ${g.legNo}` }}</span>
@@ -331,7 +335,7 @@ export default {
     if (!setup.names.some(Boolean) && local.name) setup.names[0] = local.name;
 
     const blankGame = () => ({
-      phase: 'setup', players: [], teams: null, sides: [], startScore: 501, legsToWin: 2, setsToWin: 0, sets: [], setLegs: [], setJustWon: false, startMode: 'bull',
+      phase: 'setup', players: [], teams: null, sides: [], startScore: 501, legsToWin: 2, setsToWin: 0, sets: [], setLegs: [], setJustWon: false, playOn: false, startMode: 'bull',
       remaining: [], legs: [], legNo: 1, firstStarter: 0, turnSide: 0, sideThrows: [], sideRecent: [],
       playerStats: [], legOver: false, lastLegWinner: 0, undo: [], matchId: null, startedAt: null,
       bull: { results: [], active: [], round: 1 },
@@ -471,6 +475,7 @@ export default {
         legs: sides.map(() => 0),
         sets: sides.map(() => 0),
         setLegs: sides.map(() => 0),
+        playOn: false,
         sideThrows: sides.map(() => 0),
         sideRecent: sides.map(() => []),
         playerStats: players.map(freshPlayerStats),
@@ -534,10 +539,10 @@ export default {
       if (g.setsToWin) {
         const pos = setPosition(g.sets, g.legOver && !g.setJustWon ? g.setLegs.map((v, i) => (i === g.lastLegWinner ? v - 1 : v)) : g.setLegs);
         return g.setJustWon || g.phase === 'done'
-          ? `${g.startScore} · FØRST TIL ${g.setsToWin} SETS`
+          ? `${g.startScore} · ${g.playOn ? 'SPILLER VIDERE' : `FØRST TIL ${g.setsToWin} SETS`}`
           : `${g.startScore} · SET ${pos.setNo} · LEG ${pos.legInSet}`;
       }
-      return `${g.startScore} · LEG ${g.legNo} · TIL ${g.legsToWin}`;
+      return `${g.startScore} · LEG ${g.legNo}${g.playOn ? ' · SPILLER VIDERE' : ` · TIL ${g.legsToWin}`}`;
     });
     const setScoreText = computed(() => g.sides.map((x, i) => g.sets[i] || 0).join('–'));
     const queue = computed(() => {
@@ -625,7 +630,7 @@ export default {
     };
 
     const finishLeg = (side) => {
-      const r = afterLegWin(g, side, { legsToWin: g.legsToWin, setsToWin: g.setsToWin });
+      const r = afterLegWin(g, side, { legsToWin: g.legsToWin, setsToWin: g.setsToWin, playOn: g.playOn });
       g.legs = r.legs;
       g.sets = r.sets;
       g.setLegs = r.setLegs;
@@ -640,6 +645,14 @@ export default {
       } else {
         confetti({ particleCount: 60, spread: 60, origin: { y: 0.6 } });
       }
+    };
+
+    // The match is decided, but you want more: keep playing in the same match, with no end.
+    const canContinue = computed(() => !inRoomHere.value || g.players.some((p, i) => isMine(i)));
+    const continueMatch = () => {
+      g.playOn = true;
+      g.phase = 'play';
+      nextLeg();
     };
 
     const nextLeg = () => {
@@ -831,7 +844,7 @@ export default {
       local, shared, calcText, calcPlus, submitDarts,
       inRoomHere, joinable, joinText, pickerOpen, pickerJoining, pickerNames, pickerColors, openJoin, openPlayers, onPicked, roomWait,
       g, setup, setupError, teamsOn, resumeCricket, openCricket, suggestions, backLink, currentScore, pendingDouble, flash, bullLabel, bullRes, current,
-      currentThrower, currentThrowerName, ranks, pillText, setScoreText, queue, canEnter, canType, queueMode, queueTarget, scoreQueue, statRows, voice,
+      currentThrower, currentThrowerName, ranks, pillText, canContinue, continueMatch, setScoreText, queue, canEnter, canType, queueMode, queueTarget, scoreQueue, statRows, voice,
       setCount, shuffle, addName, colorFor, startMatch, bullThrowerName, setBull, bullRethrow, bullStart, bullNext, bullSpots, bullText, ringOf,
       hint, recent, playerAvg, sideOfPlayer, press, del, submit, answerDouble, undoVisit, nextLeg, rematch, toSetup, quitMatch,
     };

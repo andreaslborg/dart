@@ -75,6 +75,10 @@
         />
         <div v-if="g.phase === 'done'" class="result-banner">
           <span>{{ g.lastLegWinner === 'me' ? 'Du vandt kampen!' : g.botName + ' vandt kampen' }}{{ g.setsToWin ? ` (${g.sets.me}–${g.sets.bot} i sets)` : '' }}</span>
+          <button type="button" class="next-leg" @click="continueMatch">
+            Spil videre
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          </button>
         </div>
         <div v-else-if="legOver" class="leg-banner">
           <span v-if="g.setJustWon">{{ g.lastLegWinner === 'me' ? 'Du vandt sættet!' : g.botName + ' vandt sættet' }} · {{ g.sets.me }}–{{ g.sets.bot }}</span>
@@ -136,14 +140,14 @@
             <div class="legs-sep"></div>
             <div class="legs-num" :class="{ lead: g.sets.bot > g.sets.me }">{{ g.sets.bot }}</div>
             <div class="legs-sub">{{ g.setLegs.bot }} {{ g.setLegs.bot === 1 ? 'leg' : 'legs' }}</div>
-            <div class="legs-label">TIL {{ g.setsToWin }}</div>
+            <div class="legs-label">{{ g.playOn ? 'VIDERE' : `TIL ${g.setsToWin}` }}</div>
           </div>
           <div v-else class="legs">
             <div class="legs-label">LEGS</div>
             <div class="legs-num" :class="{ lead: g.legs.me > g.legs.bot }">{{ g.legs.me }}</div>
             <div class="legs-sep"></div>
             <div class="legs-num" :class="{ lead: g.legs.bot > g.legs.me }">{{ g.legs.bot }}</div>
-            <div class="legs-label">TIL {{ g.legsToWin }}</div>
+            <div class="legs-label">{{ g.playOn ? 'VIDERE' : `TIL ${g.legsToWin}` }}</div>
           </div>
         </section>
 
@@ -283,7 +287,7 @@ export default {
     const blankGame = () => ({
       phase: 'setup', level: 'pub', botName: '', myName: '', startScore: 501, legsToWin: 2, starter: 'me',
       legNo: 1, turn: 'me', remaining: { me: 501, bot: 501 }, legs: { me: 0, bot: 0 },
-      setsToWin: 0, sets: { me: 0, bot: 0 }, setLegs: { me: 0, bot: 0 }, setJustWon: false,
+      setsToWin: 0, sets: { me: 0, bot: 0 }, setLegs: { me: 0, bot: 0 }, setJustWon: false, playOn: false,
       me: freshSide(), bot: freshSide(), lastLegWinner: null, legOver: false, matchId: null, startedAt: null, bull: null,
     });
     const g = reactive(saved && saved.game ? { ...blankGame(), ...saved.game } : blankGame());
@@ -487,7 +491,7 @@ export default {
       const w = winner === 'me' ? 0 : 1;
       const r = afterLegWin({
         legs: [g.legs.me, g.legs.bot], sets: [g.sets.me, g.sets.bot], setLegs: [g.setLegs.me, g.setLegs.bot],
-      }, w, { legsToWin: g.legsToWin, setsToWin: g.setsToWin });
+      }, w, { legsToWin: g.legsToWin, setsToWin: g.setsToWin, playOn: g.playOn });
       g.legs = { me: r.legs[0], bot: r.legs[1] };
       g.sets = { me: r.sets[0], bot: r.sets[1] };
       g.setLegs = { me: r.setLegs[0], bot: r.setLegs[1] };
@@ -501,6 +505,13 @@ export default {
       } else if (winner === 'me') {
         confetti({ particleCount: 60, spread: 60, origin: { y: 0.6 } });
       }
+    };
+
+    // The match is decided, but you want more: keep playing in the same match, with no end.
+    const continueMatch = () => {
+      g.playOn = true;
+      g.phase = 'play';
+      nextLeg();
     };
 
     const nextLeg = () => {
@@ -660,7 +671,7 @@ export default {
       local, shared, calcText, calcPlus, calcDel, submitDarts,
       g, setup, levelList, cricketMpr, resumeCricket, openCricket, botNameFor, backLink, currentScore, pendingDouble, botVisit, legOver, myTurn,
       fmtAvg, recent, hint, chipText, chipClass, botVisitTotal, statRows,
-      setPos, startMatch, nextLeg, press, submitMine, answerDouble, rematch, toSetup, quitMatch,
+      setPos, startMatch, nextLeg, continueMatch, press, submitMine, answerDouble, rematch, toSetup, quitMatch,
       bullThinking, bullNote, bullSet, bullRethrow, bullStart, voice, focusMode,
     };
   },
@@ -920,8 +931,7 @@ button:disabled {
 }
 
 .result-banner {
-  justify-content: center;
-  padding: 12px 16px;
+  justify-content: space-between;
 }
 
 .next-leg {

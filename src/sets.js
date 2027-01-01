@@ -13,16 +13,17 @@ export function afterLegWin(st, w, cfg) {
   legs[w] = (legs[w] || 0) + 1;
   let setWon = false;
   let matchWon = false;
+  // cfg.playOn: the match was decided, but the players chose to keep playing (no end).
   if (cfg.setsToWin > 0) {
     setLegs[w] = (setLegs[w] || 0) + 1;
     if (setLegs[w] >= (cfg.legsPerSet || LEGS_PER_SET)) {
       sets[w] = (sets[w] || 0) + 1;
       setLegs = setLegs.map(() => 0);
       setWon = true;
-      matchWon = sets[w] >= cfg.setsToWin;
+      matchWon = !cfg.playOn && sets[w] >= cfg.setsToWin;
     }
   } else {
-    matchWon = cfg.legsToWin > 0 && legs[w] >= cfg.legsToWin;
+    matchWon = !cfg.playOn && cfg.legsToWin > 0 && legs[w] >= cfg.legsToWin;
   }
   return { legs, sets, setLegs, setWon, matchWon };
 }

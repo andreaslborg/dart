@@ -6,7 +6,7 @@
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
         </router-link>
         <h1 class="page-title">SPIL MOD AI</h1>
-        <div class="pill" v-if="g.phase === 'play'">{{ g.startScore }} · LEG {{ g.legNo }}</div>
+        <div class="pill" v-if="g.phase === 'play'">{{ g.startScore }} · {{ g.setsToWin ? `SET ${setPos.setNo} · LEG ${setPos.legInSet}` : `LEG ${g.legNo}` }}</div>
         <LockButton :available="g.phase === 'play' || g.phase === 'done'" />
       </header>
 
@@ -38,7 +38,8 @@
 
         <div class="field">
           <span class="field-label">Først til</span>
-          <div class="segmented">
+          <MatchFormat v-if="setup.game === 'x01'" v-model:legs="setup.legsToWin" v-model:sets="setup.setsToWin" />
+          <div v-else class="segmented">
             <button v-for="n in [1, 2, 3, 5]" :key="n" type="button" :class="{ selected: setup.legsToWin === n }" @click="setup.legsToWin = n">{{ n }} {{ n === 1 ? 'leg' : 'legs' }}</button>
           </div>
         </div>
@@ -73,10 +74,11 @@
           @cancel="toSetup"
         />
         <div v-if="g.phase === 'done'" class="result-banner">
-          <span>{{ g.legs.me > g.legs.bot ? 'Du vandt kampen!' : g.botName + ' vandt kampen' }}</span>
+          <span>{{ g.lastLegWinner === 'me' ? 'Du vandt kampen!' : g.botName + ' vandt kampen' }}{{ g.setsToWin ? ` (${g.sets.me}–${g.sets.bot} i sets)` : '' }}</span>
         </div>
         <div v-else-if="legOver" class="leg-banner">
-          <span>{{ g.lastLegWinner === 'me' ? 'Du vandt leg ' + g.legNo + '!' : g.botName + ' vandt leg ' + g.legNo }}</span>
+          <span v-if="g.setJustWon">{{ g.lastLegWinner === 'me' ? 'Du vandt sættet!' : g.botName + ' vandt sættet' }} · {{ g.sets.me }}–{{ g.sets.bot }}</span>
+          <span v-else>{{ g.lastLegWinner === 'me' ? 'Du vandt leg ' + g.legNo + '!' : g.botName + ' vandt leg ' + g.legNo }}</span>
           <button type="button" class="next-leg" @click="nextLeg">
             Næste leg
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
@@ -109,7 +111,8 @@
             <span v-if="g.turn === 'bot' && !legOver && g.phase === 'play'" class="opp-turn">KASTER</span>
             <span v-else-if="hint('bot')" class="opp-co">{{ hint('bot') }}</span>
             <span class="opp-score">{{ g.remaining.bot }}</span>
-            <span class="opp-legs" :title="`Legs: ${g.legs.me}–${g.legs.bot}`">{{ g.legs.me }}<span class="sep">–</span>{{ g.legs.bot }}<span class="sep"> / </span>{{ g.legsToWin }}</span>
+            <span v-if="g.setsToWin" class="opp-legs" :title="`Sets ${g.sets.me}–${g.sets.bot}, legs i sættet ${g.setLegs.me}–${g.setLegs.bot}`"><small>S</small> {{ g.sets.me }}<span class="sep">–</span>{{ g.sets.bot }} <small>L</small> {{ g.setLegs.me }}<span class="sep">–</span>{{ g.setLegs.bot }}</span>
+            <span v-else class="opp-legs" :title="`Legs: ${g.legs.me}–${g.legs.bot}`">{{ g.legs.me }}<span class="sep">–</span>{{ g.legs.bot }}<span class="sep"> / </span>{{ g.legsToWin }}</span>
           </div>
         </section>
 
@@ -126,7 +129,16 @@
             </div>
             <div class="avg">AVG {{ fmtAvg(side) }}</div>
           </div>
-          <div class="legs">
+          <div v-if="g.setsToWin" class="legs">
+            <div class="legs-label">SETS</div>
+            <div class="legs-num" :class="{ lead: g.sets.me > g.sets.bot }">{{ g.sets.me }}</div>
+            <div class="legs-sub">{{ g.setLegs.me }} {{ g.setLegs.me === 1 ? 'leg' : 'legs' }}</div>
+            <div class="legs-sep"></div>
+            <div class="legs-num" :class="{ lead: g.sets.bot > g.sets.me }">{{ g.sets.bot }}</div>
+            <div class="legs-sub">{{ g.setLegs.bot }} {{ g.setLegs.bot === 1 ? 'leg' : 'legs' }}</div>
+            <div class="legs-label">TIL {{ g.setsToWin }}</div>
+          </div>
+          <div v-else class="legs">
             <div class="legs-label">LEGS</div>
             <div class="legs-num" :class="{ lead: g.legs.me > g.legs.bot }">{{ g.legs.me }}</div>
             <div class="legs-sep"></div>
@@ -217,6 +229,8 @@ import VoiceInput from '@/components/VoiceInput.vue';
 import DartEntry from '@/components/DartEntry.vue';
 import EntryToggle from '@/components/EntryToggle.vue';
 import { useCalc } from '@/x01Entry';
+import { afterLegWin, nextLegStarter, setPosition } from '@/sets';
+import MatchFormat from '@/components/MatchFormat.vue';
 import { useVoiceInput } from '@/useVoiceInput';
 import { dialogState } from '@/dialog';
 import { buildPlayerSnapshot } from '@/matchHistory';
@@ -241,7 +255,7 @@ const save = (key, value) => {
 };
 
 export default {
-  components: { BullsUpPanel, VoiceInput, LockButton, GamePicker, DartEntry, EntryToggle },
+  components: { BullsUpPanel, VoiceInput, LockButton, GamePicker, DartEntry, EntryToggle, MatchFormat },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -256,6 +270,7 @@ export default {
       level: (saved && saved.setup && saved.setup.level) || 'pub',
       startScore: (saved && saved.setup && saved.setup.startScore) || 501,
       legsToWin: (saved && saved.setup && saved.setup.legsToWin) || 2,
+      setsToWin: (saved && saved.setup && saved.setup.setsToWin) || 0,
       starter: (saved && saved.setup && saved.setup.starter) || 'me',
       game: (saved && saved.setup && saved.setup.game) || 'x01',
       order: (saved && saved.setup && saved.setup.order) || 'free',
@@ -268,6 +283,7 @@ export default {
     const blankGame = () => ({
       phase: 'setup', level: 'pub', botName: '', myName: '', startScore: 501, legsToWin: 2, starter: 'me',
       legNo: 1, turn: 'me', remaining: { me: 501, bot: 501 }, legs: { me: 0, bot: 0 },
+      setsToWin: 0, sets: { me: 0, bot: 0 }, setLegs: { me: 0, bot: 0 }, setJustWon: false,
       me: freshSide(), bot: freshSide(), lastLegWinner: null, legOver: false, matchId: null, startedAt: null, bull: null,
     });
     const g = reactive(saved && saved.game ? { ...blankGame(), ...saved.game } : blankGame());
@@ -357,6 +373,7 @@ export default {
       const snap = (side, name) => buildPlayerSnapshot({
         name,
         legs: g.legs[side],
+        sets: g.setsToWin ? g.sets[side] : undefined,
         setScores: g[side].visits,
         highestCheckout: g[side].highestCheckout,
         checkouts: g[side].checkouts,
@@ -369,15 +386,25 @@ export default {
         startScore: g.startScore,
         mode: 'ai',
         level: g.level,
+        ...(g.setsToWin ? { setsToWin: g.setsToWin } : {}),
         players: { p1: snap('me', g.myName), p2: snap('bot', g.botName) },
       }).catch(err => console.error('Kunne ikke gemme kamp:', err));
     };
 
     // ---------- flow
     const starterOfLeg = (legNo) => {
-      if (legNo % 2 === 1) return g.starter;
-      return g.starter === 'me' ? 'bot' : 'me';
+      const first = g.starter === 'bot' ? 1 : 0;
+      const idx = nextLegStarter(first, 2, {
+        setsToWin: g.setsToWin, legNo,
+        sets: [g.sets.me, g.sets.bot], setLegs: [g.setLegs.me, g.setLegs.bot],
+      });
+      return idx === 0 ? 'me' : 'bot';
     };
+    const setPos = computed(() => {
+      const sl = { ...g.setLegs };
+      if (legOver.value && !g.setJustWon && g.lastLegWinner) sl[g.lastLegWinner] -= 1;
+      return setPosition([g.sets.me, g.sets.bot], [sl.me, sl.bot]);
+    });
 
     const clearTimers = () => {
       timers.forEach(clearTimeout);
@@ -406,7 +433,7 @@ export default {
       }
       Object.assign(g, blankGame(), {
         phase: 'play', level: setup.level, botName: botNameFor(setup.level), myName: name,
-        startScore: setup.startScore, legsToWin: setup.legsToWin, starter: setup.starter,
+        startScore: setup.startScore, legsToWin: setup.legsToWin, setsToWin: setup.setsToWin || 0, starter: setup.starter,
         remaining: { me: setup.startScore, bot: setup.startScore },
         matchId: push(firebaseRef(database, 'history/matches')).key, startedAt: Date.now(),
       });
@@ -457,11 +484,18 @@ export default {
     };
 
     const finishLeg = (winner) => {
-      g.legs[winner] += 1;
+      const w = winner === 'me' ? 0 : 1;
+      const r = afterLegWin({
+        legs: [g.legs.me, g.legs.bot], sets: [g.sets.me, g.sets.bot], setLegs: [g.setLegs.me, g.setLegs.bot],
+      }, w, { legsToWin: g.legsToWin, setsToWin: g.setsToWin });
+      g.legs = { me: r.legs[0], bot: r.legs[1] };
+      g.sets = { me: r.sets[0], bot: r.sets[1] };
+      g.setLegs = { me: r.setLegs[0], bot: r.setLegs[1] };
+      g.setJustWon = r.setWon;
       g.lastLegWinner = winner;
       g.legOver = true;
       saveHistory();
-      if (g.legs[winner] >= g.legsToWin) {
+      if (r.matchWon) {
         g.phase = 'done';
         if (winner === 'me') confetti({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
       } else if (winner === 'me') {
@@ -473,6 +507,7 @@ export default {
       clearTimers();
       g.legNo += 1;
       g.legOver = false;
+      g.setJustWon = false;
       g.remaining.me = g.startScore;
       g.remaining.bot = g.startScore;
       g.me.legScores = [];
@@ -592,7 +627,7 @@ export default {
 
     const rematch = () => {
       const starter = setup.starter === 'bull' ? 'bull' : (g.starter === 'me' ? 'bot' : 'me');
-      Object.assign(setup, { level: g.level, startScore: g.startScore, legsToWin: g.legsToWin, starter, name: g.myName });
+      Object.assign(setup, { level: g.level, startScore: g.startScore, legsToWin: g.legsToWin, setsToWin: g.setsToWin || 0, starter, name: g.myName });
       startMatch();
     };
 
@@ -625,7 +660,7 @@ export default {
       local, shared, calcText, calcPlus, calcDel, submitDarts,
       g, setup, levelList, cricketMpr, resumeCricket, openCricket, botNameFor, backLink, currentScore, pendingDouble, botVisit, legOver, myTurn,
       fmtAvg, recent, hint, chipText, chipClass, botVisitTotal, statRows,
-      startMatch, nextLeg, press, submitMine, answerDouble, rematch, toSetup, quitMatch,
+      setPos, startMatch, nextLeg, press, submitMine, answerDouble, rematch, toSetup, quitMatch,
       bullThinking, bullNote, bullSet, bullRethrow, bullStart, voice, focusMode,
     };
   },
@@ -1058,6 +1093,18 @@ button:disabled {
 
 .legs-num.lead {
   color: var(--accent);
+}
+
+.legs-sub {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+  margin-top: -2px;
+}
+
+.opp-legs small {
+  font-size: 0.7em;
+  color: var(--muted);
 }
 
 .legs-sep {

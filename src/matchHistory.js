@@ -8,10 +8,10 @@ const sum = (arr) => arr.reduce((a, b) => a + (Number(b) || 0), 0);
 
 export const normalizeName = (name) => (name || '').trim().toLowerCase();
 
-export function buildPlayerSnapshot({ name, legs, setScores, highestCheckout, checkouts, doubleDarts, legDarts }) {
+export function buildPlayerSnapshot({ name, legs, sets, setScores, highestCheckout, checkouts, doubleDarts, legDarts }) {
   const visits = setScores.length;
   const scored = sum(setScores);
-  return {
+  const out = {
     name: name || '',
     legs: legs || 0,
     visits,
@@ -25,7 +25,13 @@ export function buildPlayerSnapshot({ name, legs, setScores, highestCheckout, ch
     doubleDarts: sum(doubleDarts || []),
     legDarts: legDarts || [],
   };
+  // Sets matches also keep the sets won (the winner is decided by sets).
+  if (typeof sets === 'number') out.sets = sets;
+  return out;
 }
+
+// Who won: sets first (in sets matches), then legs.
+export const matchPoints = (p) => (typeof (p && p.sets) === 'number' ? p.sets * 1000 : 0) + ((p && p.legs) || 0);
 
 export const average = (scored, visits) => (visits > 0 ? scored / visits : null);
 
@@ -108,8 +114,8 @@ export function headToHead(matches, nameA, nameB) {
     let pa;
     let pb;
     if (n1 === a && n2 === b) { pa = p1; pb = p2; } else if (n1 === b && n2 === a) { pa = p2; pb = p1; } else continue;
-    const la = pa.legs || 0;
-    const lb = pb.legs || 0;
+    const la = matchPoints(pa);
+    const lb = matchPoints(pb);
     if (la === lb) res.draws += 1;
     addTo(res.a, pa, la > lb);
     addTo(res.b, pb, lb > la);
@@ -165,9 +171,12 @@ export function playerMatches(matches, name) {
       others = players.filter((p, i) => i !== myIndex);
     }
     if (!others.length) continue;
-    const opp = others.reduce((best, p) => ((p.legs || 0) > (best.legs || 0) ? p : best), others[0]);
+    const opp = others.reduce((best, p) => (matchPoints(p) > matchPoints(best) ? p : best), others[0]);
     const myLegs = me.legs || 0;
     const oppLegs = opp.legs || 0;
+    const isSets = typeof me.sets === 'number';
+    const myPts = matchPoints(me);
+    const oppPts = matchPoints(opp);
     out.push({
       id: m.id,
       date: m.startedAt,
@@ -181,7 +190,8 @@ export function playerMatches(matches, name) {
       teams: Boolean(m.teams),
       myLegs,
       oppLegs,
-      result: myLegs > oppLegs ? 'win' : (myLegs < oppLegs ? 'loss' : 'draw'),
+      sets: isSets ? [me.sets || 0, opp.sets || 0] : null,
+      result: myPts > oppPts ? 'win' : (myPts < oppPts ? 'loss' : 'draw'),
       avg: average(me.scored || 0, me.visits || 0),
       checkoutPct: (me.doubleDarts || 0) > 0 ? ((me.checkouts || []).length / me.doubleDarts) * 100 : null,
     });

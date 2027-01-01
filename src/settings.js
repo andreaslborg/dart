@@ -23,6 +23,7 @@ const localDefaults = {
 export const sharedDefaults = {
   defaultStartScore: 501,
   legsToWin: 0, // 0 = no limit
+  setsToWin: 0, // > 0: sets format (a set is first to 3 legs)
   doubleOut: true,
   askDoubles: true,
   checkoutHints: true,

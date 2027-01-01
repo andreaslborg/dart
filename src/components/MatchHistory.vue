@@ -139,9 +139,10 @@
                     <span class="mp-avg">AVG {{ formatNumber(e.avg) }}</span>
                   </div>
                   <div class="match-legs">
-                    <span :class="{ lead: e.myLegs > e.oppLegs }">{{ e.myLegs }}</span>
+                    <span :class="{ lead: e.result === 'win' }">{{ e.sets ? e.sets[0] : e.myLegs }}</span>
                     <span class="dash">–</span>
-                    <span :class="{ lead: e.oppLegs > e.myLegs }">{{ e.oppLegs }}</span>
+                    <span :class="{ lead: e.result === 'loss' }">{{ e.sets ? e.sets[1] : e.oppLegs }}</span>
+                    <small v-if="e.sets" class="sets-tag">SETS</small>
                   </div>
                   <div class="match-player right">
                     <span class="mp-name">{{ e.oppName }}</span>
@@ -237,20 +238,21 @@
                 <li v-for="side in matchSides(m)" :key="side.key" :class="{ won: side.won }">
                   <span class="ms-name">{{ side.name }}</span>
                   <span class="ms-avg">AVG {{ formatNumber(side.avg) }}</span>
-                  <span class="ms-legs">{{ side.legs }}</span>
+                  <span class="ms-legs">{{ side.shown }}<small v-if="side.isSets" class="sets-tag">S</small></span>
                 </li>
               </ul>
               <div v-else class="match-body">
-                <div class="match-player" :class="{ won: m.players.p1.legs > m.players.p2.legs }">
+                <div class="match-player" :class="{ won: matchPoints(m.players.p1) > matchPoints(m.players.p2) }">
                   <span class="mp-name">{{ m.players.p1.name }}</span>
                   <span class="mp-avg">AVG {{ formatNumber(average(m.players.p1.scored, m.players.p1.visits)) }}</span>
                 </div>
                 <div class="match-legs">
-                  <span :class="{ lead: m.players.p1.legs > m.players.p2.legs }">{{ m.players.p1.legs }}</span>
+                  <span :class="{ lead: matchPoints(m.players.p1) > matchPoints(m.players.p2) }">{{ shownScore(m.players.p1) }}</span>
                   <span class="dash">–</span>
-                  <span :class="{ lead: m.players.p2.legs > m.players.p1.legs }">{{ m.players.p2.legs }}</span>
+                  <span :class="{ lead: matchPoints(m.players.p2) > matchPoints(m.players.p1) }">{{ shownScore(m.players.p2) }}</span>
+                  <small v-if="typeof m.players.p1.sets === 'number'" class="sets-tag">SETS</small>
                 </div>
-                <div class="match-player right" :class="{ won: m.players.p2.legs > m.players.p1.legs }">
+                <div class="match-player right" :class="{ won: matchPoints(m.players.p2) > matchPoints(m.players.p1) }">
                   <span class="mp-name">{{ m.players.p2.name }}</span>
                   <span class="mp-avg">AVG {{ formatNumber(average(m.players.p2.scored, m.players.p2.visits)) }}</span>
                 </div>
@@ -271,8 +273,11 @@ import { useRoute } from 'vue-router';
 import { getDatabase, ref as firebaseRef, onValue, remove, update } from 'firebase/database';
 import {
   matchList, playerNames, headToHead, records, average, formatNumber, formatPct, formatDate, normalizeName,
-  playerMatches, playerSummary, computeBadges, allPlayers, isOneVsOne,
+  playerMatches, playerSummary, computeBadges, allPlayers, isOneVsOne, matchPoints,
 } from '@/matchHistory';
+
+// The number shown for a player: sets in a sets match, otherwise legs.
+const shownScore = (p) => (typeof (p && p.sets) === 'number' ? p.sets : ((p && p.legs) || 0));
 import { showConfirm } from '@/dialog';
 import { local } from '@/settings';
 import PlayerChart from '@/components/PlayerChart.vue';
@@ -435,7 +440,7 @@ export default {
       .map(e => ({
         y: metric.value === 'avg' ? e.avg : e.checkoutPct,
         label: formatDate(e.date),
-        sub: `${e.result === 'win' ? 'Sejr' : (e.result === 'loss' ? 'Tab' : 'Uafgjort')} ${e.myLegs}–${e.oppLegs} mod ${e.oppName}`,
+        sub: `${e.result === 'win' ? 'Sejr' : (e.result === 'loss' ? 'Tab' : 'Uafgjort')} ${e.sets ? `${e.sets[0]}–${e.sets[1]} i sets` : `${e.myLegs}–${e.oppLegs}`} mod ${e.oppName}`,
       }))
       .filter(p => p.y !== null && p.y !== undefined && !Number.isNaN(p.y))
       .map(p => ({ ...p, y: Math.round(p.y * 10) / 10 })));
@@ -484,20 +489,20 @@ export default {
           const ps = t.map(idx => players[idx]).filter(Boolean);
           const scored = ps.reduce((a, p) => a + (p.scored || 0), 0);
           const visits = ps.reduce((a, p) => a + (p.visits || 0), 0);
-          return { key: `t${i}`, name: ps.map(p => p.name).join(' & '), legs: (ps[0] && ps[0].legs) || 0, avg: average(scored, visits) };
+          return { key: `t${i}`, name: ps.map(p => p.name).join(' & '), legs: (ps[0] && ps[0].legs) || 0, pts: matchPoints(ps[0]), shown: shownScore(ps[0] || {}), isSets: typeof (ps[0] || {}).sets === 'number', avg: average(scored, visits) };
         });
       } else {
-        sides = players.map((p, i) => ({ key: `p${i}`, name: p.name, legs: p.legs || 0, avg: average(p.scored || 0, p.visits || 0) }));
+        sides = players.map((p, i) => ({ key: `p${i}`, name: p.name, legs: p.legs || 0, pts: matchPoints(p), shown: shownScore(p), isSets: typeof p.sets === 'number', avg: average(p.scored || 0, p.visits || 0) }));
       }
-      const top = Math.max(...sides.map(x => x.legs));
-      const leaders = sides.filter(x => x.legs === top).length;
-      return sides.map(x => ({ ...x, won: x.legs === top && leaders === 1 })).sort((a, b) => b.legs - a.legs);
+      const top = Math.max(...sides.map(x => x.pts));
+      const leaders = sides.filter(x => x.pts === top).length;
+      return sides.map(x => ({ ...x, won: x.pts === top && leaders === 1 })).sort((a, b) => b.pts - a.pts);
     };
 
     const deleteMatch = async (m) => {
       const label = isOneVsOne(m)
-        ? `${m.players.p1.name} ${m.players.p1.legs}–${m.players.p2.legs} ${m.players.p2.name}`
-        : matchSides(m).map(x => `${x.name} ${x.legs}`).join(', ');
+        ? `${m.players.p1.name} ${shownScore(m.players.p1)}–${shownScore(m.players.p2)} ${m.players.p2.name}`
+        : matchSides(m).map(x => `${x.name} ${x.shown}`).join(', ');
       const live = m.id === currentMatchId.value;
       const extra = live ? '\n\nKampen er i gang. Den bliver gemt igen som en ny kamp, når næste leg er vundet.' : '';
       if (await showConfirm(`${label}, ${formatDate(m.startedAt)}.${extra}`, { title: 'Slet kamp?', confirmText: 'Slet', danger: true })) {
@@ -532,7 +537,7 @@ export default {
 
     return {
       loading, matches, names, playerA, playerB, h2h, h2hRows, recordCards,
-      currentMatchId, backLink, deleteMatch, deleteAll, formatDate, formatNumber, average,
+      currentMatchId, backLink, deleteMatch, deleteAll, formatDate, formatNumber, average, matchPoints, shownScore,
       cricketMatches, cricketTable, cricketModeLabel, deleteCricket,
       otherGame, otherFamilies, otherFamily, familyMatches, familyNames, familyStat,
       tab, metric, profileName, onProfilePick, isOneVsOne, matchSides, profileListNewest, tiles, chartPoints, badges, earnedCount, iconPaths: ICON_PATHS,
@@ -1274,6 +1279,15 @@ select {
   display: flex;
   gap: 6px;
   align-items: center;
+}
+
+.sets-tag {
+  font-family: var(--display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-left: 2px;
 }
 
 .match-legs .lead {

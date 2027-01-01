@@ -81,7 +81,7 @@
             <span class="brand-word">BORG<span class="accent">DART</span></span>
           </div>
           <div class="top-right">
-            <div v-if="!matchEnded" class="pill">{{ startScore }} · LEG {{ legNumber }}</div>
+            <div v-if="!matchEnded" class="pill">{{ startScore }} · {{ setsOn ? setView.pill : `LEG ${legNumber}` }}</div>
             <LockButton :available="!matchEnded" />
             <AppMenu />
           </div>
@@ -94,9 +94,9 @@
           <div v-if="lastMatch" class="idle-last">
             <span class="idle-label">SENESTE KAMP{{ lastMatch.game ? ` · ${lastMatch.game}` : '' }}</span>
             <div class="idle-result">
-              <span :class="{ won: lastMatch.p1Legs > lastMatch.p2Legs }">{{ lastMatch.p1Name }}</span>
-              <span class="idle-legs">{{ lastMatch.p1Legs }}<span class="sep">–</span>{{ lastMatch.p2Legs }}</span>
-              <span :class="{ won: lastMatch.p2Legs > lastMatch.p1Legs }">{{ lastMatch.p2Name }}</span>
+              <span :class="{ won: lastMatchPts[0] > lastMatchPts[1] }">{{ lastMatch.p1Name }}</span>
+              <span class="idle-legs">{{ lastMatchPts[0] }}<span class="sep">–</span>{{ lastMatchPts[1] }}<small v-if="lastMatch.sets" class="idle-sets">SETS</small></span>
+              <span :class="{ won: lastMatchPts[1] > lastMatchPts[0] }">{{ lastMatch.p2Name }}</span>
             </div>
             <span class="idle-note">{{ lastMatch.saved ? 'Gemt i historikken' : 'Ingen vundne legs, så den blev ikke gemt' }}</span>
           </div>
@@ -113,7 +113,7 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </button>
           <button v-else type="button" class="next-leg" @click="startLeg(startScore)">
-            Start leg {{ legNumber + 1 }}
+            {{ setsOn ? setView.next : `Start leg ${legNumber + 1}` }}
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </button>
         </div>
@@ -145,7 +145,8 @@
             <span v-if="focusView.opp.isTurn" class="opp-turn">KASTER</span>
             <span v-else-if="focusView.opp.checkout && shared.checkoutHints && focusView.opp.checkout !== 'No checkout'" class="opp-co">{{ formatCheckout(focusView.opp.checkout) }}</span>
             <span class="opp-score">{{ focusView.opp.score }}</span>
-            <span class="opp-legs" :title="`Legs: ${focusView.me.legs}–${focusView.opp.legs}`">{{ focusView.me.legs }}<span class="sep">–</span>{{ focusView.opp.legs }}<template v-if="shared.legsToWin"><span class="sep"> / </span>{{ shared.legsToWin }}</template></span>
+            <span v-if="setsOn" class="opp-legs" :title="`Sets ${focusView.me.sets}–${focusView.opp.sets}, legs i sættet ${focusView.me.setLegs}–${focusView.opp.setLegs}`"><small>S</small> {{ focusView.me.sets }}<span class="sep">–</span>{{ focusView.opp.sets }} <small>L</small> {{ focusView.me.setLegs }}<span class="sep">–</span>{{ focusView.opp.setLegs }}</span>
+            <span v-else class="opp-legs" :title="`Legs: ${focusView.me.legs}–${focusView.opp.legs}`">{{ focusView.me.legs }}<span class="sep">–</span>{{ focusView.opp.legs }}<template v-if="shared.legsToWin"><span class="sep"> / </span>{{ shared.legsToWin }}</template></span>
           </div>
         </section>
 
@@ -164,7 +165,16 @@
             <div class="avg">AVG {{ fmt(averageScore.player1) }}</div>
           </div>
 
-          <div class="legs">
+          <div v-if="setsOn" class="legs">
+            <div class="legs-label">SETS</div>
+            <div class="legs-num" :class="{ lead: player1Sets > player2Sets }">{{ player1Sets }}</div>
+            <div class="legs-sub">{{ player1SetLegs }} {{ player1SetLegs === 1 ? 'leg' : 'legs' }}</div>
+            <div class="legs-sep"></div>
+            <div class="legs-num" :class="{ lead: player2Sets > player1Sets }">{{ player2Sets }}</div>
+            <div class="legs-sub">{{ player2SetLegs }} {{ player2SetLegs === 1 ? 'leg' : 'legs' }}</div>
+            <div class="legs-label">TIL {{ shared.setsToWin }}</div>
+          </div>
+          <div v-else class="legs">
             <div class="legs-label">LEGS</div>
             <div class="legs-num" :class="{ lead: player1Wins > player2Wins }">{{ player1Wins }}</div>
             <div class="legs-sep"></div>
@@ -282,6 +292,7 @@ import VoiceInput from '@/components/VoiceInput.vue';
 import DartEntry from '@/components/DartEntry.vue';
 import EntryToggle from '@/components/EntryToggle.vue';
 import { useCalc, useScoreQueue } from '@/x01Entry';
+import { afterLegWin, nextLegStarter } from '@/sets';
 import QueueBanner from '@/components/QueueBanner.vue';
 import { useVoiceInput } from '@/useVoiceInput';
 import { dialogState } from '@/dialog';
@@ -315,6 +326,11 @@ export default {
     const player2Name = ref('Player 2'); // Initialize player 2 name
     const player1Wins = ref(0);
     const player2Wins = ref(0);
+    // Sets (only used when the sets format is on): sets won and legs won in the current set.
+    const player1Sets = ref(0);
+    const player2Sets = ref(0);
+    const player1SetLegs = ref(0);
+    const player2SetLegs = ref(0);
     const player1Checkout = ref("");
     const player2Checkout = ref(""); 
     const player1Scores = ref([]); 
@@ -397,6 +413,8 @@ export default {
         recent: recentScores(n === 1 ? player1Scores.value : player2Scores.value),
         avg: n === 1 ? averageScore.value.player1 : averageScore.value.player2,
         legs: (n === 1 ? player1Wins.value : player2Wins.value) || 0,
+        sets: (n === 1 ? player1Sets.value : player2Sets.value) || 0,
+        setLegs: (n === 1 ? player1SetLegs.value : player2SetLegs.value) || 0,
         isTurn: (n === 1) === Boolean(isPlayer1Turn.value),
       });
       const me = p === '1' ? 1 : 2;
@@ -536,10 +554,12 @@ export default {
         startedAt: data.matchStartedAt || Date.now(),
         updatedAt: Date.now(),
         startScore: data.startScore || 501,
+        ...(shared.setsToWin ? { setsToWin: shared.setsToWin } : {}),
         players: {
           p1: buildPlayerSnapshot({
             name: data.player1Name || 'Player 1',
             legs: data.player1Wins || 0,
+            sets: shared.setsToWin ? (data.player1Sets || 0) : undefined,
             setScores: data.player1SetScores || [],
             highestCheckout: data.player1HighestCheckout,
             checkouts: data.player1Checkouts,
@@ -549,6 +569,7 @@ export default {
           p2: buildPlayerSnapshot({
             name: data.player2Name || 'Player 2',
             legs: data.player2Wins || 0,
+            sets: shared.setsToWin ? (data.player2Sets || 0) : undefined,
             setScores: data.player2SetScores || [],
             highestCheckout: data.player2HighestCheckout,
             checkouts: data.player2Checkouts,
@@ -572,6 +593,10 @@ export default {
           player2Name.value = data.player2Name || 'Player 2';
           player1Wins.value = data.player1Wins || 0;
           player2Wins.value = data.player2Wins || 0;
+          player1Sets.value = data.player1Sets || 0;
+          player2Sets.value = data.player2Sets || 0;
+          player1SetLegs.value = data.player1SetLegs || 0;
+          player2SetLegs.value = data.player2SetLegs || 0;
           player1Checkout.value = data.player1Checkout || "";
           player2Checkout.value = data.player2Checkout || "";
           player1Scores.value = data.player1Scores || []; 
@@ -693,9 +718,17 @@ export default {
         });
 
         const winnerKey = playerKey === 'player1' ? 'player1Wins' : 'player2Wins';
-        const updatedWins = (winnerKey === 'player1Wins' ? player1Wins.value : player2Wins.value) + 1;
-        const wonMatch = shared.legsToWin > 0 && updatedWins >= shared.legsToWin;
-        const winAnnouncement = wonMatch ? `${winnerName} vandt kampen!` : `${winnerName} vandt!`;
+        const r = afterLegWin({
+          legs: [player1Wins.value || 0, player2Wins.value || 0],
+          sets: [player1Sets.value || 0, player2Sets.value || 0],
+          setLegs: [player1SetLegs.value || 0, player2SetLegs.value || 0],
+        }, playerNum === '1' ? 0 : 1, { legsToWin: shared.legsToWin || 0, setsToWin: shared.setsToWin || 0 });
+        const updatedWins = r.legs[playerNum === '1' ? 0 : 1];
+        const wonMatch = r.matchWon;
+        const winAnnouncement = wonMatch ? `${winnerName} vandt kampen!` : (r.setWon ? `${winnerName} vandt sættet!` : `${winnerName} vandt!`);
+        const setFields = shared.setsToWin > 0 ? {
+          player1Sets: r.sets[0], player2Sets: r.sets[1], player1SetLegs: r.setLegs[0], player2SetLegs: r.setLegs[1],
+        } : {};
 
         // Update the highest checkout if applicable
         if (playerNum === '1') {
@@ -726,7 +759,7 @@ export default {
           matchFields.matchStartedAt = Date.now();
           currentMatchId.value = matchFields.currentMatchId;
         }
-        update(dbRef, { [playerKey]: newScore, [winnerKey]: updatedWins, scoreboardTitle: winAnnouncement, ...matchFields });
+        update(dbRef, { [playerKey]: newScore, [winnerKey]: updatedWins, scoreboardTitle: winAnnouncement, ...setFields, ...matchFields });
 
         currentScore.value = '';
 
@@ -775,9 +808,41 @@ export default {
 
     // Starter of a given leg: the match starter on odd legs, the other player on even legs.
     const starterForLeg = (legNo, starter) => (legNo % 2 === 1 ? starter : (starter === 1 ? 2 : 1));
-    const matchOver = computed(() => hasWinner.value && shared.legsToWin > 0
-      && Math.max(player1Wins.value || 0, player2Wins.value || 0) >= shared.legsToWin);
-    const legStarter = computed(() => (matchStarter.value ? starterForLeg(legNumber.value, matchStarter.value) : null));
+    const setsOn = computed(() => (shared.setsToWin || 0) > 0);
+    const matchOver = computed(() => {
+      if (!hasWinner.value) return false;
+      if (setsOn.value) return Math.max(player1Sets.value || 0, player2Sets.value || 0) >= shared.setsToWin;
+      return shared.legsToWin > 0 && Math.max(player1Wins.value || 0, player2Wins.value || 0) >= shared.legsToWin;
+    });
+    // Starter (1/2) of the next leg to be played, from the match starter.
+    const starterFor = (legNo, starter) => {
+      if (!setsOn.value) return starterForLeg(legNo, starter);
+      return nextLegStarter(starter - 1, 2, {
+        setsToWin: shared.setsToWin,
+        sets: [player1Sets.value || 0, player2Sets.value || 0],
+        setLegs: [player1SetLegs.value || 0, player2SetLegs.value || 0],
+      }) + 1;
+    };
+    // While a leg runs, the current leg's starter; after a win, the next leg's (as before).
+    const legStarter = computed(() => {
+      if (!matchStarter.value) return null;
+      // In sets the counts point at the next leg after a win, so the tag only shows while a leg runs.
+      if (setsOn.value && hasWinner.value) return null;
+      return starterFor(legNumber.value, matchStarter.value);
+    });
+    const setView = computed(() => {
+      const setsDone = (player1Sets.value || 0) + (player2Sets.value || 0);
+      const legsDone = (player1SetLegs.value || 0) + (player2SetLegs.value || 0);
+      const justSet = hasWinner.value && legsDone === 0 && setsDone > 0;
+      if (justSet) return { pill: `SETS ${player1Sets.value}–${player2Sets.value}`, next: `Start set ${setsDone + 1}` };
+      const leg = hasWinner.value ? legsDone : legsDone + 1;
+      return { pill: `SET ${setsDone + 1} · LEG ${leg}`, next: `Start leg ${legsDone + 1}` };
+    });
+    const lastMatchPts = computed(() => {
+      const m = lastMatch.value;
+      if (!m) return [0, 0];
+      return m.sets ? m.sets : [m.p1Legs || 0, m.p2Legs || 0];
+    });
 
     // Reset the board for a new leg. The leg number is the legs won so far + 1.
     const startLeg = (score, starter = matchStarter.value) => {
@@ -789,7 +854,7 @@ export default {
       update(dbRef, {
         player1Checkout: "",
         player2Checkout: "",
-        isPlayer1Turn: starterForLeg(nextLeg, starter) === 1,
+        isPlayer1Turn: starterFor(nextLeg, starter) === 1,
         matchStarter: starter,
         player1: score,
         player2: score,
@@ -822,6 +887,10 @@ export default {
     const freshMatchFields = (score) => ({
       player1Wins: 0,
       player2Wins: 0,
+      player1Sets: 0,
+      player2Sets: 0,
+      player1SetLegs: 0,
+      player2SetLegs: 0,
       player1Checkout: '',
       player2Checkout: '',
       lastTurnScorePlayer1: 0,
@@ -879,6 +948,7 @@ export default {
           p2Name: player2Name.value,
           p1Legs: player1Wins.value || 0,
           p2Legs: player2Wins.value || 0,
+          ...(setsOn.value ? { sets: [player1Sets.value || 0, player2Sets.value || 0] } : {}),
           saved,
           endedAt: Date.now(),
         },
@@ -901,6 +971,7 @@ export default {
         fields.lastMatch = {
           p1Name: player1Name.value, p2Name: player2Name.value,
           p1Legs: player1Wins.value || 0, p2Legs: player2Wins.value || 0, saved: Boolean(currentMatchId.value), endedAt: Date.now(),
+          ...(setsOn.value ? { sets: [player1Sets.value || 0, player2Sets.value || 0] } : {}),
         };
       }
       await update(dbRef, fields);
@@ -1079,6 +1150,7 @@ export default {
       deleteLastNum,
       player1Wins,
       player2Wins,
+      player1Sets, player2Sets, player1SetLegs, player2SetLegs, setsOn, setView, lastMatchPts,
       resetWins,
       lastTurnScorePlayer1,
       lastTurnScorePlayer2,
@@ -1486,6 +1558,25 @@ button {
 
 .legs-num.lead {
   color: var(--accent);
+}
+
+.legs-sub {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+  margin-top: -2px;
+}
+
+.opp-legs small {
+  font-size: 0.7em;
+  color: var(--muted);
+}
+
+.idle-sets {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-left: 6px;
 }
 
 .legs-sep {

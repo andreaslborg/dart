@@ -6,7 +6,7 @@
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
         </router-link>
         <h1 class="page-title">LOKALT</h1>
-        <div v-if="g.phase === 'play' || g.phase === 'done'" class="pill">{{ g.startScore }} · LEG {{ g.legNo }} · TIL {{ g.legsToWin }}</div>
+        <div v-if="g.phase === 'play' || g.phase === 'done'" class="pill">{{ pillText }}</div>
         <LockButton :available="g.phase === 'play' || g.phase === 'done'" />
       </header>
 
@@ -67,7 +67,8 @@
 
         <div class="field">
           <span class="field-label">Først til</span>
-          <div class="segmented">
+          <MatchFormat v-if="setup.game === 'x01'" v-model:legs="setup.legsToWin" v-model:sets="setup.setsToWin" />
+          <div v-else class="segmented">
             <button v-for="n in [1, 2, 3, 5]" :key="n" type="button" :class="{ selected: setup.legsToWin === n }" @click="setup.legsToWin = n">{{ n }} {{ n === 1 ? 'leg' : 'legs' }}</button>
           </div>
         </div>
@@ -133,7 +134,7 @@
             <span>{{ g.sides[g.lastLegWinner].name }} vandt kampen!</span>
           </div>
           <div v-else-if="g.legOver" class="banner" :style="{ '--c': g.sides[g.lastLegWinner].color }">
-            <span>{{ g.sides[g.lastLegWinner].name }} vandt leg {{ g.legNo }}</span>
+            <span>{{ g.sides[g.lastLegWinner].name }} vandt {{ g.setJustWon ? `sættet (${setScoreText})` : `leg ${g.legNo}` }}</span>
             <button type="button" class="next-leg" @click="nextLeg">
               Næste leg
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
@@ -157,7 +158,8 @@
             </div>
             <div class="active-meta">
               <span>AVG <strong>{{ playerAvg(currentThrower) }}</strong></span>
-              <span>LEGS <strong>{{ g.legs[g.turnSide] }}</strong></span>
+              <span v-if="g.setsToWin">SETS <strong>{{ g.sets[g.turnSide] || 0 }}</strong></span>
+              <span>LEGS <strong>{{ g.setsToWin ? (g.setLegs[g.turnSide] || 0) : g.legs[g.turnSide] }}</strong></span>
               <span class="recent">
                 <span v-for="(v, i) in recent(g.turnSide)" :key="i" :class="{ first: i === 0 }">{{ v }}</span>
               </span>
@@ -172,7 +174,8 @@
               <span class="q-name">{{ g.sides[s].name }}</span>
               <span v-if="pos === 0 && g.phase === 'play' && !g.legOver" class="q-next">NÆSTE</span>
               <span class="q-score">{{ g.remaining[s] }}</span>
-              <span class="q-legs">{{ g.legs[s] }}</span>
+              <span v-if="g.setsToWin" class="q-legs q-sets" :title="`Sets ${g.sets[s] || 0} · legs i sættet ${g.setLegs[s] || 0}`"><small>S</small>{{ g.sets[s] || 0 }} <small>L</small>{{ g.setLegs[s] || 0 }}</span>
+              <span v-else class="q-legs">{{ g.legs[s] }}</span>
             </li>
           </ol>
 
@@ -281,13 +284,15 @@ import VoiceInput from '@/components/VoiceInput.vue';
 import DartEntry from '@/components/DartEntry.vue';
 import EntryToggle from '@/components/EntryToggle.vue';
 import { useCalc, useScoreQueue } from '@/x01Entry';
+import { afterLegWin, nextLegStarter, setPosition } from '@/sets';
+import MatchFormat from '@/components/MatchFormat.vue';
 import QueueBanner from '@/components/QueueBanner.vue';
 import LockButton from '@/components/LockButton.vue';
 import GamePicker from '@/components/GamePicker.vue';
 import { startCricket, runningLocal } from '@/cricketStart';
 import { GAME_NAMES } from '@/games';
 import {
-  makeSides, sideStarterForLeg, throwerOf, standings, resolveBullMulti, turnLabel, SIDE_COLORS,
+  makeSides, throwerOf, standings, resolveBullMulti, turnLabel, SIDE_COLORS,
 } from '@/localGame';
 
 const STORE_KEY = 'borgdart_local_v1';
@@ -300,7 +305,7 @@ const save = (v) => {
 const freshPlayerStats = () => ({ visits: [], doubleDarts: [], legDarts: [], checkouts: [], highestCheckout: 0 });
 
 export default {
-  components: { VoiceInput, LockButton, GamePicker, DartEntry, EntryToggle, BullTap, RoomPlayers, QueueBanner },
+  components: { VoiceInput, LockButton, GamePicker, DartEntry, EntryToggle, BullTap, RoomPlayers, QueueBanner, MatchFormat },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -314,6 +319,7 @@ export default {
       teams: false,
       startScore: 501,
       legsToWin: 2,
+      setsToWin: 0,
       startMode: 'bull',
       game: 'x01',
       order: 'free',
@@ -325,7 +331,7 @@ export default {
     if (!setup.names.some(Boolean) && local.name) setup.names[0] = local.name;
 
     const blankGame = () => ({
-      phase: 'setup', players: [], teams: null, sides: [], startScore: 501, legsToWin: 2, startMode: 'bull',
+      phase: 'setup', players: [], teams: null, sides: [], startScore: 501, legsToWin: 2, setsToWin: 0, sets: [], setLegs: [], setJustWon: false, startMode: 'bull',
       remaining: [], legs: [], legNo: 1, firstStarter: 0, turnSide: 0, sideThrows: [], sideRecent: [],
       playerStats: [], legOver: false, lastLegWinner: 0, undo: [], matchId: null, startedAt: null,
       bull: { results: [], active: [], round: 1 },
@@ -459,9 +465,12 @@ export default {
         sides,
         startScore: setup.startScore,
         legsToWin: setup.legsToWin,
+        setsToWin: setup.setsToWin || 0,
         startMode: setup.startMode,
         remaining: sides.map(() => setup.startScore),
         legs: sides.map(() => 0),
+        sets: sides.map(() => 0),
+        setLegs: sides.map(() => 0),
         sideThrows: sides.map(() => 0),
         sideRecent: sides.map(() => []),
         playerStats: players.map(freshPlayerStats),
@@ -519,7 +528,18 @@ export default {
     const current = computed(() => g.sides[g.turnSide] || { color: SIDE_COLORS[0], members: [0], name: '' });
     const currentThrower = computed(() => (g.sides.length ? throwerOf(current.value, g.sideThrows[g.turnSide] || 0, g.legNo) : 0));
     const currentThrowerName = computed(() => (g.players[currentThrower.value] || {}).name || '');
-    const ranks = computed(() => standings(g.legs, g.remaining));
+    // In sets the standing goes by sets, then legs in the current set.
+    const ranks = computed(() => standings(g.setsToWin ? g.sides.map((x, i) => (g.sets[i] || 0) * 100 + (g.setLegs[i] || 0)) : g.legs, g.remaining));
+    const pillText = computed(() => {
+      if (g.setsToWin) {
+        const pos = setPosition(g.sets, g.legOver && !g.setJustWon ? g.setLegs.map((v, i) => (i === g.lastLegWinner ? v - 1 : v)) : g.setLegs);
+        return g.setJustWon || g.phase === 'done'
+          ? `${g.startScore} · FØRST TIL ${g.setsToWin} SETS`
+          : `${g.startScore} · SET ${pos.setNo} · LEG ${pos.legInSet}`;
+      }
+      return `${g.startScore} · LEG ${g.legNo} · TIL ${g.legsToWin}`;
+    });
+    const setScoreText = computed(() => g.sides.map((x, i) => g.sets[i] || 0).join('–'));
     const queue = computed(() => {
       const n = g.sides.length;
       const out = [];
@@ -585,6 +605,7 @@ export default {
         players[`p${i + 1}`] = buildPlayerSnapshot({
           name: p.name,
           legs: g.legs[sideOfPlayer(i)],
+          sets: g.setsToWin ? (g.sets[sideOfPlayer(i)] || 0) : undefined,
           setScores: st.visits,
           highestCheckout: st.highestCheckout,
           checkouts: st.checkouts,
@@ -593,6 +614,7 @@ export default {
         });
       });
       const record = { startedAt: g.startedAt, updatedAt: Date.now(), startScore: g.startScore, mode: 'local', players };
+      if (g.setsToWin) record.setsToWin = g.setsToWin;
       if (g.teams) record.teams = g.teams;
       set(firebaseRef(database, `history/matches/${g.matchId}`), record).catch(err => console.error('Kunne ikke gemme kamp:', err));
     };
@@ -603,12 +625,16 @@ export default {
     };
 
     const finishLeg = (side) => {
-      g.legs[side] += 1;
+      const r = afterLegWin(g, side, { legsToWin: g.legsToWin, setsToWin: g.setsToWin });
+      g.legs = r.legs;
+      g.sets = r.sets;
+      g.setLegs = r.setLegs;
+      g.setJustWon = r.setWon;
       g.lastLegWinner = side;
       g.legOver = true;
       g.undo = [];
       saveHistory();
-      if (g.legs[side] >= g.legsToWin) {
+      if (r.matchWon) {
         g.phase = 'done';
         confetti({ particleCount: 140, spread: 80, origin: { y: 0.6 } });
       } else {
@@ -623,7 +649,8 @@ export default {
       g.sideThrows = g.sides.map(() => 0);
       g.sideRecent = g.sides.map(() => []);
       g.undo = [];
-      g.turnSide = sideStarterForLeg(g.firstStarter, g.legNo, g.sides.length);
+      g.setJustWon = false;
+      g.turnSide = nextLegStarter(g.firstStarter, g.sides.length, g);
       showFlash();
     };
 
@@ -769,6 +796,7 @@ export default {
         teams: Boolean(g.teams),
         startScore: g.startScore,
         legsToWin: g.legsToWin,
+        setsToWin: g.setsToWin || 0,
         startMode: g.startMode,
       });
       startMatch();
@@ -803,7 +831,7 @@ export default {
       local, shared, calcText, calcPlus, submitDarts,
       inRoomHere, joinable, joinText, pickerOpen, pickerJoining, pickerNames, pickerColors, openJoin, openPlayers, onPicked, roomWait,
       g, setup, setupError, teamsOn, resumeCricket, openCricket, suggestions, backLink, currentScore, pendingDouble, flash, bullLabel, bullRes, current,
-      currentThrower, currentThrowerName, ranks, queue, canEnter, canType, queueMode, queueTarget, scoreQueue, statRows, voice,
+      currentThrower, currentThrowerName, ranks, pillText, setScoreText, queue, canEnter, canType, queueMode, queueTarget, scoreQueue, statRows, voice,
       setCount, shuffle, addName, colorFor, startMatch, bullThrowerName, setBull, bullRethrow, bullStart, bullNext, bullSpots, bullText, ringOf,
       hint, recent, playerAvg, sideOfPlayer, press, del, submit, answerDouble, undoVisit, nextLeg, rematch, toSetup, quitMatch,
     };
@@ -1472,6 +1500,12 @@ button:disabled {
   font-weight: 800;
   font-size: 28px;
   font-variant-numeric: tabular-nums;
+}
+
+.q-sets small {
+  font-size: 0.6em;
+  color: var(--muted);
+  margin-right: 1px;
 }
 
 .q-legs {

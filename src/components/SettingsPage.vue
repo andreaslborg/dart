@@ -124,10 +124,11 @@
 
           <div class="row stack">
             <span class="row-label">Først til</span>
-            <div class="segmented">
-              <button v-for="n in [0, 2, 3, 5, 7]" :key="n" type="button" :class="{ selected: shared.legsToWin === n }" @click="setShared({ legsToWin: n })">{{ n === 0 ? 'Fri' : n }}</button>
-            </div>
-            <p class="help">{{ shared.legsToWin ? `Kampen er vundet, når en spiller har ${shared.legsToWin} legs.` : 'Ingen grænse. I spiller, til I trykker "Ny kamp".' }}</p>
+            <MatchFormat
+              :legs="shared.legsToWin" :sets="shared.setsToWin || 0" :leg-options="[0, 2, 3, 5, 7]" :help="false" style="--mf-bg: var(--bg)"
+              @update:legs="n => setShared({ legsToWin: n })" @update:sets="n => setShared({ setsToWin: n })"
+            />
+            <p class="help">{{ formatHelp }}</p>
           </div>
 
           <div class="row">
@@ -213,10 +214,17 @@ import { local, shared, setShared, wakeLockSupported, vibrateSupported, buzz } f
 import { voiceSupported } from '@/voice';
 import { showConfirm, showAlert } from '@/dialog';
 import { logOut as authLogOut } from '@/auth';
+import MatchFormat from '@/components/MatchFormat.vue';
+import { LEGS_PER_SET } from '@/sets';
 
 export default {
+  components: { MatchFormat },
   setup() {
     const route = useRoute();
+    const formatHelp = computed(() => {
+      if (shared.setsToWin > 0) return `Kampen er vundet ved ${shared.setsToWin} ${shared.setsToWin === 1 ? 'set' : 'sets'}. Et set er først til ${LEGS_PER_SET} legs.`;
+      return shared.legsToWin ? `Kampen er vundet, når en spiller har ${shared.legsToWin} legs.` : 'Ingen grænse. I spiller, til I trykker "Ny kamp".';
+    });
     const router = useRouter();
     const database = getDatabase();
     const scoresRef = firebaseRef(database, 'scores');
@@ -384,7 +392,7 @@ export default {
       : 'udvikling';
 
     return {
-      buildLabel,
+      buildLabel, formatHelp,
       local, shared, setShared, names, nameDraft, nameChanged, backLink,
       wakeLockSupported, vibrateSupported, voiceSupported,
       saveName, setSeat, toggleVibrate, resetScoreboard, deleteHistory, logOut,

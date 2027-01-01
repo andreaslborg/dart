@@ -43,7 +43,7 @@
           <div v-for="(side, i) in ranked" :key="side.key" class="rm-row" :class="{ won: side.won }" :style="{ '--c': side.color }">
             <span class="rm-rank">{{ i + 1 }}</span>
             <span class="rm-name">{{ side.name }}</span>
-            <span class="rm-score">{{ side.shown }} <small>{{ isSets ? 'sets' : 'legs' }}</small></span>
+            <span class="rm-score">{{ side.shown }} <small>{{ isSets ? (side.shown === 1 ? 'set' : 'sets') : (side.shown === 1 ? 'leg' : 'legs') }}</small></span>
           </div>
         </section>
         <p v-if="isSets" class="legs-note">Legs i alt: {{ sides.map(s => s.legs).join('–') }}</p>
@@ -111,8 +111,8 @@
             <div v-for="p in players" :key="p.key" class="band-row" :style="{ '--c': p.color }">
               <span class="band-name">{{ p.name }}</span>
               <span v-for="(n, i) in p.bands" :key="i" class="band-cell" :class="{ zero: !n }">
-                <span class="band-bar" :style="{ height: `${p.visitScores.length ? Math.max(8, (n / maxBand) * 100) : 0}%` }"></span>
                 <span class="band-n">{{ n }}</span>
+                <span class="band-bar" :style="{ height: `${p.visitScores.length ? Math.max(3, (n / maxBand) * 44) : 0}px` }"></span>
               </span>
             </div>
           </div>
@@ -812,18 +812,16 @@ export default {
 }
 
 .band-cell {
-  position: relative;
-  height: 46px;
+  height: 64px;
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
 }
 
 .band-bar {
-  position: absolute;
-  left: 18%;
-  right: 18%;
-  bottom: 0;
+  width: 64%;
   border-radius: 5px 5px 2px 2px;
   background: var(--c);
   opacity: 0.85;
@@ -834,11 +832,9 @@ export default {
 }
 
 .band-n {
-  position: relative;
   font-weight: 800;
   font-size: 14px;
-  color: var(--on-accent);
-  padding-bottom: 2px;
+  color: var(--text);
 }
 
 .band-cell.zero .band-n {

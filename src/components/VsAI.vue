@@ -80,7 +80,7 @@
           <span v-if="g.setJustWon">{{ g.lastLegWinner === 'me' ? 'Du vandt sættet!' : g.botName + ' vandt sættet' }} · {{ g.sets.me }}–{{ g.sets.bot }}</span>
           <span v-else>{{ g.lastLegWinner === 'me' ? 'Du vandt leg ' + g.legNo + '!' : g.botName + ' vandt leg ' + g.legNo }}</span>
           <button type="button" class="next-leg" @click="nextLeg">
-            Næste leg
+            {{ g.setJustWon ? 'Næste set' : 'Næste leg' }}
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </button>
         </div>
